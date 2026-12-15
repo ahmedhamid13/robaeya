@@ -31,12 +31,6 @@ export async function updateSession(request: NextRequest) {
       loginUrl.searchParams.set("next", `${pathname}${search}`);
       return NextResponse.redirect(loginUrl);
     }
-    if (hasLocalSession && pathname === "/login") {
-      const groupsUrl = request.nextUrl.clone();
-      groupsUrl.pathname = "/groups";
-      groupsUrl.search = "";
-      return NextResponse.redirect(groupsUrl);
-    }
     return NextResponse.next({ request });
   }
 

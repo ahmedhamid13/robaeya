@@ -13,7 +13,9 @@ import type {
 } from "@/types/database";
 import {
   formatPrayerTime,
+  getCairoDateOffsetISO,
   getCairoTodayISO,
+  haversineKm,
   isGroupDateActive,
 } from "@/lib/format";
 
@@ -50,32 +52,7 @@ interface LocalDatabase {
 const DATA_DIR = path.resolve(process.cwd(), ".local-data");
 const DATA_FILE = path.join(DATA_DIR, "robaeya.json");
 
-function cairoDateOffset(days: number): string {
-  const d = new Date(Date.now() + days * 86400000);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
-
-function haversineKm(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) ** 2;
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
-}
+const cairoDateOffset = getCairoDateOffsetISO;
 
 function generateInviteCode(existing: Set<string>): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -310,7 +287,9 @@ function readDb(): LocalDatabase {
 
 function writeDb(db: LocalDatabase): void {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2), "utf8");
+  const tmpFile = `${DATA_FILE}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), "utf8");
+  fs.renameSync(tmpFile, DATA_FILE);
 }
 
 export function localGetUserById(userId: string | null | undefined) {
@@ -604,8 +583,11 @@ export function localCreateGroup(
   if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
     throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
   }
-  if (input.max_members < 2 || input.max_members > 5) {
+  if (!Number.isInteger(input.max_members) || input.max_members < 2 || input.max_members > 5) {
     throw new Error("عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.");
+  }
+  if (!Number.isFinite(input.mosque_lat) || !Number.isFinite(input.mosque_lng)) {
+    throw new Error("إحداثيات المسجد غير صالحة.");
   }
 
   const db = readDb();
@@ -727,7 +709,7 @@ export function localUpdateGroup(
 
   const currentCount = db.members.filter((m) => m.group_id === groupId).length;
   const minAllowed = Math.max(2, currentCount);
-  if (input.max_members < minAllowed || input.max_members > 5) {
+  if (!Number.isInteger(input.max_members) || input.max_members < minAllowed || input.max_members > 5) {
     throw new Error(
       `الحد الأقصى للأفراد يجب أن يكون بين ${minAllowed} و ٥ أفراد.`
     );

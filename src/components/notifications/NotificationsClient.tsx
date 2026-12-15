@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
@@ -16,7 +15,6 @@ export function NotificationsClient({
   userId: string;
   initialNotifications: AppNotification[];
 }) {
-  const router = useRouter();
   const [items, setItems] = useState<AppNotification[]>(initialNotifications);
   const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +61,6 @@ export function NotificationsClient({
         )
       );
       window.dispatchEvent(new Event("robaeya:notifications-updated"));
-      router.refresh();
     } catch {
       setError("تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت.");
     } finally {

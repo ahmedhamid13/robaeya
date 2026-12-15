@@ -61,7 +61,8 @@ export function ProfileEditorClient({
       const supabase = createClient();
       const { error: updateError } = await supabase
         .from("profiles")
-        .upsert({ id: userId, full_name: trimmed, country_code: countryCode });
+        .update({ full_name: trimmed, country_code: countryCode })
+        .eq("id", userId);
 
       if (updateError) {
         setError(translateError(updateError.message));

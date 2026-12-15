@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,8 +27,20 @@ import {
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
 import { GroupComments } from "@/components/groups/GroupComments";
-import { MosqueLocationMap } from "@/components/map/MosqueLocationMap";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
+
+const MosqueLocationMap = dynamic(
+  () =>
+    import("@/components/map/MosqueLocationMap").then(
+      (m) => m.MosqueLocationMap
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mt-4 h-[200px] w-full animate-pulse rounded-2xl border border-stone-200/90 bg-stone-100 sm:h-[220px]" />
+    ),
+  }
+);
 import type {
   GroupCommentWithProfile,
   GroupMemberWithProfile,
@@ -86,7 +99,14 @@ export function GroupDetailClient({
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [checkedDeeds, setCheckedDeeds] = useState<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -369,13 +389,16 @@ export function GroupDetailClient({
     }
   };
 
+  const triggerCopiedState = () => {
+    setCopied(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+  };
+
   const handleCopyInvite = async () => {
     if (!group.invite_code) return;
     const ok = await copyTextSafe(group.invite_code);
-    if (ok) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    if (ok) triggerCopiedState();
   };
 
   const handleShareInvite = async () => {
@@ -396,10 +419,7 @@ export function GroupDetailClient({
       }
     }
     const ok = await copyTextSafe(`${text}\n${shareUrl}`);
-    if (ok) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    if (ok) triggerCopiedState();
   };
 
   return (

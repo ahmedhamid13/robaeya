@@ -1,13 +1,59 @@
 import type { PrayerTime } from "@/types/database";
 
 export function getCairoTodayISO(): string {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
+  return getCairoDateOffsetISO(0);
+}
+
+export function getCairoDateOffsetISO(days: number): string {
+  const d = days === 0 ? new Date() : new Date(Date.now() + days * 86400000);
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Cairo",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  });
-  return formatter.format(new Date());
+  }).format(d);
+}
+
+export function normalizeArabic(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .trim();
+}
+
+export function haversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
+}
+
+export function sanitizeNextPath(
+  next?: string | null,
+  fallback = "/groups"
+): string {
+  if (
+    next &&
+    next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.startsWith("/\\")
+  ) {
+    return next;
+  }
+  return fallback;
 }
 
 export function isGroupDateActive(eventDate: string, status: string): boolean {
@@ -93,6 +139,21 @@ export function translateError(message?: string | null): string {
   }
   if (lower.includes("email not confirmed")) {
     return "يرجى تأكيد بريدك الإلكتروني أولاً من الرسالة المرسلة إليك.";
+  }
+  if (lower.includes("password should be at least") || lower.includes("weak_password")) {
+    return "كلمة المرور ضعيفة — يرجى اختيار كلمة مرور أطول وأقوى (٦ أحرف على الأقل).";
+  }
+  if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
+    return "صيغة البريد الإلكتروني غير صحيحة.";
+  }
+  if (lower.includes("jwt expired") || lower.includes("invalid jwt") || lower.includes("session_not_found")) {
+    return "انتهت جلستك. يرجى تسجيل الدخول مرة أخرى.";
+  }
+  if (lower.includes("row-level security") || lower.includes("permission denied")) {
+    return "ليس لديك صلاحية لتنفيذ هذا الإجراء.";
+  }
+  if (lower.includes("invalid input syntax") || lower.includes("check constraint")) {
+    return "البيانات المدخلة غير صالحة. يرجى مراجعتها والمحاولة مرة أخرى.";
   }
   if (lower.includes("rate limit")) {
     return "تم تجاوز عدد المحاولات المسموح به مؤقتاً. انتظر قليلاً ثم حاول مرة أخرى.";

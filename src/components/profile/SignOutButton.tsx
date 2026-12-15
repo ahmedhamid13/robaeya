@@ -21,15 +21,15 @@ export function SignOutButton() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "signout" }),
         });
+        window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push("/");
-        router.refresh();
         return;
       }
 
       const supabase = createClient();
       await supabase.auth.signOut();
+      window.dispatchEvent(new Event("robaeya:auth-changed"));
       router.push("/");
-      router.refresh();
     } catch {
       setConfirmOpen(false);
     } finally {

@@ -13,25 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { DEFAULT_COUNTRY_CODE, getCountryByCode } from "@/lib/countries";
-import { formatDistanceKm } from "@/lib/format";
+import { formatDistanceKm, haversineKm, normalizeArabic } from "@/lib/format";
 import type { MosqueOption } from "@/types/database";
 
-function calcDistanceKm(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
+const MARKER_DOT_SELECTED_CLASS =
+  "flex items-center justify-center rounded-full border-2 shadow-md transition-transform duration-150 h-10 w-10 border-white bg-amber-600 text-white ring-4 ring-amber-500/35 scale-105";
+const MARKER_DOT_DEFAULT_CLASS =
+  "flex items-center justify-center rounded-full border-2 shadow-md transition-transform duration-150 h-8 w-8 border-white bg-emerald-800 text-white hover:scale-110";
 
 interface MosquePickerMapProps {
   countryCode?: string;
@@ -48,9 +36,20 @@ export function MosquePickerMap({
   const defaultCenter = country.center;
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<maplibregl.Marker[]>([]);
+  const markersMapRef = useRef<
+    Map<
+      string,
+      {
+        marker: maplibregl.Marker;
+        wrapper: HTMLButtonElement;
+        dot: HTMLSpanElement;
+      }
+    >
+  >(new Map());
   const fetchAbortRef = useRef<AbortController | null>(null);
   const lastFetchedRadiusRef = useRef<number>(100);
+  const radiusKmRef = useRef<number>(100);
+  const mountedRef = useRef<boolean>(true);
   const hadQueryRef = useRef<boolean>(false);
 
   const [mosques, setMosques] = useState<MosqueOption[]>([]);
@@ -110,6 +109,7 @@ export function MosquePickerMap({
 
     let unmounted = false;
     let map: maplibregl.Map | null = null;
+    const markersMap = markersMapRef.current;
 
     try {
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
@@ -131,10 +131,17 @@ export function MosquePickerMap({
         if (!unmounted) setCenterMoved(true);
       });
 
-    // Also extract mosque POIs directly from rendered OpenFreeMap vector tiles
+    // Also extract mosque POIs directly from rendered OpenFreeMap vector tiles (filtered to POI layers)
     const extractTileMosques = () => {
       try {
-        const rendered = map?.queryRenderedFeatures() ?? [];
+        if (!map) return;
+        const poiLayers = (map.getStyle()?.layers ?? [])
+          .filter((l) => l.type === "symbol" && /poi|place|religion/i.test(l.id))
+          .map((l) => l.id);
+        const rendered =
+          poiLayers.length > 0
+            ? map.queryRenderedFeatures({ layers: poiLayers })
+            : [];
         const excluded =
           /(كنيسة|كنيسه|كاتدرائية|دير |مار |القديس|العذراء|معبد|church|cathedral|synagogue|temple)/i;
         const found: MosqueOption[] = [];
@@ -225,13 +232,25 @@ export function MosquePickerMap({
 
     return () => {
       unmounted = true;
+      mountedRef.current = false;
       fetchAbortRef.current?.abort();
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
+      markersMap.forEach((entry) => entry.marker.remove());
+      markersMap.clear();
       map?.remove();
       mapRef.current = null;
     };
   }, [fetchMosquesAt, defaultCenter.lat, defaultCenter.lng]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    radiusKmRef.current = radiusKm;
+  }, [radiusKm]);
 
   // Debounced live server search when typing (or restoring nearby when cleared)
   useEffect(() => {
@@ -244,37 +263,28 @@ export function MosquePickerMap({
       const center = mapRef.current?.getCenter();
       const lat = center?.lat ?? defaultCenter.lat;
       const lng = center?.lng ?? defaultCenter.lng;
-      void fetchMosquesAt(lat, lng, trimmed, radiusKm);
+      void fetchMosquesAt(lat, lng, trimmed, radiusKmRef.current);
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [filterText, fetchMosquesAt, defaultCenter.lat, defaultCenter.lng, radiusKm]);
+  }, [filterText, fetchMosquesAt, defaultCenter.lat, defaultCenter.lng]);
 
   const filteredMosques = useMemo(() => {
-    const norm = (s: string) =>
-      s
-        .toLowerCase()
-        .replace(/[\u064B-\u065F\u0670]/g, "")
-        .replace(/[أإآ]/g, "ا")
-        .replace(/ى/g, "ي")
-        .replace(/ة/g, "ه")
-        .trim();
-
     // Merge server mosques + rendered vector-tile mosques (deduplicated)
     const seen = new Set<string>();
     const merged: MosqueOption[] = [];
     for (const m of [...mosques, ...tileMosques]) {
-      const key = `${norm(m.name)}-${m.lat.toFixed(3)}-${m.lng.toFixed(3)}`;
+      const key = `${normalizeArabic(m.name)}-${m.lat.toFixed(3)}-${m.lng.toFixed(3)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(m);
     }
 
-    const q = norm(filterText);
+    const q = normalizeArabic(filterText);
     const list = !q
       ? merged
       : merged.filter((m) => {
-          const hay = norm(`${m.name} ${m.address ?? ""}`);
+          const hay = normalizeArabic(`${m.name} ${m.address ?? ""}`);
           return q
             .split(/\s+/)
             .filter(Boolean)
@@ -291,16 +301,24 @@ export function MosquePickerMap({
     return list;
   }, [mosques, tileMosques, filterText, selectedMosque]);
 
-  // Render ONLY mosque markers on the map
+  // Diff-sync mosque markers on the map (only add/remove changed mosques)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
+    const nextIds = new Set(filteredMosques.map((m) => m.osmId));
 
-    filteredMosques.forEach((mosque) => {
-      const isSelected = selectedMosque?.osmId === mosque.osmId;
+    // Remove stale markers
+    for (const [id, entry] of markersMapRef.current.entries()) {
+      if (!nextIds.has(id)) {
+        entry.marker.remove();
+        markersMapRef.current.delete(id);
+      }
+    }
+
+    // Add newly visible markers
+    for (const mosque of filteredMosques) {
+      if (markersMapRef.current.has(mosque.osmId)) continue;
 
       // Outer wrapper MUST NOT have CSS transform/transition so MapLibre's translate() never glitches
       const wrapper = document.createElement("button");
@@ -310,14 +328,10 @@ export function MosquePickerMap({
       wrapper.style.padding = "4px";
       wrapper.style.background = "transparent";
       wrapper.style.border = "none";
-      wrapper.style.zIndex = isSelected ? "20" : "10";
+      wrapper.style.zIndex = "10";
 
       const dot = document.createElement("span");
-      dot.className = `flex items-center justify-center rounded-full border-2 shadow-md transition-transform duration-150 ${
-        isSelected
-          ? "h-10 w-10 border-white bg-amber-600 text-white ring-4 ring-amber-500/35 scale-105"
-          : "h-8 w-8 border-white bg-emerald-800 text-white hover:scale-110"
-      }`;
+      dot.className = MARKER_DOT_DEFAULT_CLASS;
       dot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`;
       wrapper.appendChild(dot);
 
@@ -339,9 +353,21 @@ export function MosquePickerMap({
         .setLngLat([mosque.lng, mosque.lat])
         .addTo(map);
 
-      markersRef.current.push(marker);
-    });
-  }, [filteredMosques, selectedMosque, onSelectMosque]);
+      markersMapRef.current.set(mosque.osmId, { marker, wrapper, dot });
+    }
+  }, [filteredMosques, onSelectMosque]);
+
+  // Update selected marker highlight in-place without rebuilding DOM markers
+  useEffect(() => {
+    const selectedId = selectedMosque?.osmId ?? null;
+    for (const [id, entry] of markersMapRef.current.entries()) {
+      const isSelected = id === selectedId;
+      entry.wrapper.style.zIndex = isSelected ? "20" : "10";
+      entry.dot.className = isSelected
+        ? MARKER_DOT_SELECTED_CLASS
+        : MARKER_DOT_DEFAULT_CLASS;
+    }
+  }, [selectedMosque, filteredMosques]);
 
   const handleLocateMe = () => {
     if (!("geolocation" in navigator)) {
@@ -352,16 +378,18 @@ export function MosquePickerMap({
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!mountedRef.current) return;
         const { latitude, longitude } = pos.coords;
         mapRef.current?.flyTo({
           center: [longitude, latitude],
           zoom: 14.5,
           essential: true,
         });
-        void fetchMosquesAt(latitude, longitude);
+        void fetchMosquesAt(latitude, longitude, filterText, radiusKmRef.current);
         setLocating(false);
       },
       () => {
+        if (!mountedRef.current) return;
         setError("يرجى السماح بالوصول إلى الموقع أو حرّك الخريطة يدوياً.");
         setLocating(false);
       },
@@ -611,7 +639,7 @@ export function MosquePickerMap({
                     }`}
                   >
                     {formatDistanceKm(
-                      calcDistanceKm(
+                      haversineKm(
                         refCoords.lat,
                         refCoords.lng,
                         mosque.lat,

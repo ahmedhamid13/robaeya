@@ -68,12 +68,18 @@ export function getCachedMosques(cacheKey: string): MosqueOption[] | null {
 }
 
 export function setCachedMosques(cacheKey: string, mosques: MosqueOption[]): void {
+  const now = Date.now();
   if (memoryCache.size > 300) {
-    const firstKey = memoryCache.keys().next().value;
-    if (firstKey) memoryCache.delete(firstKey);
+    for (const [k, v] of memoryCache.entries()) {
+      if (now > v.expiresAt) memoryCache.delete(k);
+    }
+    if (memoryCache.size > 300) {
+      const firstKey = memoryCache.keys().next().value;
+      if (firstKey) memoryCache.delete(firstKey);
+    }
   }
   memoryCache.set(cacheKey, {
-    expiresAt: Date.now() + CACHE_TTL_MS,
+    expiresAt: now + CACHE_TTL_MS,
     mosques,
   });
 }

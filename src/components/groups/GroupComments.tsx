@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, MessageSquare, RefreshCw, Send, Trash2, X } from "lucide-react";
+import { Loader2, MessageSquare, RefreshCw, Send, Trash2 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import type { GroupCommentWithProfile } from "@/types/database";
 import { formatRelativeTime, translateError } from "@/lib/format";
 
@@ -319,53 +320,16 @@ export function GroupComments({
         </p>
       )}
       {/* Confirm Delete Comment Modal */}
-      {pendingDeleteId && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-        >
-          <div className="w-full max-w-sm rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-red-700">
-                <Trash2 className="h-5 w-5" />
-                <h3 className="text-base font-extrabold">تأكيد حذف التعليق</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingDeleteId(null)}
-                disabled={deleting}
-                aria-label="إغلاق"
-                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="text-sm leading-6 text-stone-600">
-              هل أنت متأكد من حذف هذا التعليق؟ لا يمكن التراجع بعد الحذف.
-            </p>
-            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={deleting}
-                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-red-700 disabled:opacity-60"
-              >
-                {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>نعم، حذف التعليق</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingDeleteId(null)}
-                disabled={deleting}
-                className="flex min-h-[46px] items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
-              >
-                تراجع
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        open={Boolean(pendingDeleteId)}
+        title="تأكيد حذف التعليق"
+        description="هل أنت متأكد من حذف هذا التعليق؟ لا يمكن التراجع بعد الحذف."
+        confirmLabel="نعم، حذف التعليق"
+        variant="danger"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 }

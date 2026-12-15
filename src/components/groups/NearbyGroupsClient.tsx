@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -28,28 +28,11 @@ import {
   formatCompletedScore,
   formatDistanceKm,
   formatPrayerTime,
+  getCairoDateOffsetISO,
   getCairoTodayISO,
+  normalizeArabic,
+  translateError,
 } from "@/lib/format";
-
-function normalizeArabic(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .trim();
-}
-
-function getCairoTomorrowISO(): string {
-  const d = new Date(Date.now() + 86400000);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
 
 const DEFAULT_COORDS = IS_LOCAL_MODE
   ? { lat: 31.2016, lng: 29.9032 } // Alexandria default in local mode
@@ -67,10 +50,14 @@ export function NearbyGroupsClient({
   activeGroupCount,
 }: NearbyGroupsClientProps) {
   const router = useRouter();
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
-    null
+  const mountedRef = useRef(true);
+  // Start immediately with DEFAULT_COORDS so groups load instantly (no 7s geolocation blank skeleton)
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>(
+    DEFAULT_COORDS
   );
-  const [locationLabel, setLocationLabel] = useState<string>("جاري تحديد موقعك...");
+  const [locationLabel, setLocationLabel] = useState<string>(
+    `${DEFAULT_CITY_LABEL} (جاري تحديد موقعك...)`
+  );
   const [radiusKm, setRadiusKm] = useState<number>(15);
   const [draftRadiusKm, setDraftRadiusKm] = useState<number>(15);
   const [groups, setGroups] = useState<NearbyGroupItem[]>([]);
@@ -93,7 +80,7 @@ export function NearbyGroupsClient({
   const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   const todayISO = getCairoTodayISO();
-  const tomorrowISO = getCairoTomorrowISO();
+  const tomorrowISO = getCairoDateOffsetISO(1);
 
   const activeFilterCount =
     (searchText.trim() ? 1 : 0) +
@@ -174,11 +161,13 @@ export function NearbyGroupsClient({
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!mountedRef.current) return;
         const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setCoords(next);
         setLocationLabel("حسب موقعك الحالي");
       },
       () => {
+        if (!mountedRef.current) return;
         setCoords(DEFAULT_COORDS);
         setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
       },
@@ -187,36 +176,46 @@ export function NearbyGroupsClient({
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     if (!("geolocation" in navigator)) {
       const timer = setTimeout(() => {
-        setCoords(DEFAULT_COORDS);
-        setLocationLabel(`${DEFAULT_CITY_LABEL} (الموقع الافتراضي)`);
+        if (mountedRef.current) {
+          setLocationLabel(`${DEFAULT_CITY_LABEL} (الموقع الافتراضي)`);
+        }
       }, 0);
-      return () => clearTimeout(timer);
+      return () => {
+        mountedRef.current = false;
+        clearTimeout(timer);
+      };
     }
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!mountedRef.current) return;
         setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setLocationLabel("حسب موقعك الحالي");
       },
       () => {
-        setCoords(DEFAULT_COORDS);
+        if (!mountedRef.current) return;
         setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
       },
       { timeout: 7000, maximumAge: 60000 }
     );
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (!coords) return;
     let cancelled = false;
+    const controller = new AbortController();
 
     const load = async () => {
       try {
         if (IS_LOCAL_MODE) {
           const res = await fetch(
-            `/api/local/groups?lat=${coords.lat}&lng=${coords.lng}&radius=${radiusKm}`
+            `/api/local/groups?lat=${coords.lat}&lng=${coords.lng}&radius=${radiusKm}`,
+            { signal: controller.signal }
           );
           const data = (await res.json()) as {
             groups?: NearbyGroupItem[];
@@ -251,8 +250,8 @@ export function NearbyGroupsClient({
         }
         setError(null);
         setGroups((data as NearbyGroupItem[]) ?? []);
-      } catch {
-        if (!cancelled) {
+      } catch (err) {
+        if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
           setError("حدث خطأ في الاتصال بالخادم.");
         }
       } finally {
@@ -265,6 +264,7 @@ export function NearbyGroupsClient({
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [coords, radiusKm]);
 
@@ -321,14 +321,13 @@ export function NearbyGroupsClient({
       );
 
       if (joinError) {
-        setCodeError(joinError.message);
+        setCodeError(translateError(joinError.message));
         setConfirmCodeOpen(false);
         return;
       }
 
       setConfirmCodeOpen(false);
       router.push(`/groups/${groupId}`);
-      router.refresh();
     } catch {
       setCodeError("تعذر الانضمام بالكود. حاول مرة أخرى.");
       setConfirmCodeOpen(false);
@@ -564,7 +563,7 @@ export function NearbyGroupsClient({
                   onClick={() => setSortBy(opt.value)}
                   className={`min-h-[34px] rounded-xl px-3 py-1 text-xs font-bold transition ${
                     sortBy === opt.value
-                      ? "bg-emerald-950 text-white"
+                      ? "bg-emerald-800 text-white"
                       : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
                   }`}
                 >

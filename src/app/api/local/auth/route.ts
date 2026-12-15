@@ -4,7 +4,6 @@ import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import {
   LOCAL_SESSION_COOKIE,
   localGetUserById,
-  localGoogleDemoSignIn,
   localSignIn,
   localSignUp,
   localUpdateProfile,
@@ -17,7 +16,7 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as {
-      action: "signin" | "signup" | "google" | "signout" | "updateProfile";
+      action: "signin" | "signup" | "signout" | "updateProfile";
       email?: string;
       password?: string;
       fullName?: string;
@@ -46,9 +45,7 @@ export async function POST(request: Request) {
     }
 
     let user;
-    if (body.action === "google") {
-      user = localGoogleDemoSignIn();
-    } else if (body.action === "signup") {
+    if (body.action === "signup") {
       user = localSignUp(
         body.fullName ?? "",
         body.email ?? "",
@@ -62,6 +59,7 @@ export async function POST(request: Request) {
     cookieStore.set(LOCAL_SESSION_COOKIE, user.id, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
     });

@@ -39,7 +39,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Single shared unread notifications fetch per route change (avoids duplicate mobile/desktop requests)
+  // Fetch auth status & unread notifications once on mount + on auth/notification events
+  // (avoids redundant auth + DB round-trips on every single route navigation)
   useEffect(() => {
     if (hideChrome) return;
     let cancelled = false;
@@ -91,11 +92,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       void loadUnread();
     };
     window.addEventListener("robaeya:notifications-updated", onRefresh);
+    window.addEventListener("robaeya:auth-changed", onRefresh);
+
+    let authSubscription: { unsubscribe: () => void } | null = null;
+    if (!IS_LOCAL_MODE) {
+      const supabase = createClient();
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (cancelled) return;
+        setIsAuthenticated(Boolean(session?.user));
+        if (session?.user) {
+          void loadUnread();
+        } else {
+          setUnreadCount(0);
+        }
+      });
+      authSubscription = data.subscription;
+    }
+
     return () => {
       cancelled = true;
       window.removeEventListener("robaeya:notifications-updated", onRefresh);
+      window.removeEventListener("robaeya:auth-changed", onRefresh);
+      authSubscription?.unsubscribe();
     };
-  }, [pathname, hideChrome]);
+  }, [hideChrome]);
 
   if (hideChrome) {
     return <main className="min-h-dvh">{children}</main>;

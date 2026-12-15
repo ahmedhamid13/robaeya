@@ -35,7 +35,16 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const body = (await request.json()) as { notificationId?: string };
-  localMarkNotificationsRead(user.id, body.notificationId);
-  return NextResponse.json({ ok: true });
+  try {
+    const body = (await request.json().catch(() => ({}))) as {
+      notificationId?: string;
+    };
+    localMarkNotificationsRead(user.id, body.notificationId);
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json(
+      { error: "تعذر تحديث الإشعارات." },
+      { status: 400 }
+    );
+  }
 }

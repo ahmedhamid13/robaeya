@@ -10,9 +10,13 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const lat = Number(searchParams.get("lat") ?? "31.2016");
-  const lng = Number(searchParams.get("lng") ?? "29.9032");
-  const radius = Number(searchParams.get("radius") ?? "25");
+  const rawLat = Number(searchParams.get("lat") ?? "31.2016");
+  const rawLng = Number(searchParams.get("lng") ?? "29.9032");
+  const rawRadius = Number(searchParams.get("radius") ?? "25");
+
+  const lat = Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90 ? rawLat : 31.2016;
+  const lng = Number.isFinite(rawLng) && rawLng >= -180 && rawLng <= 180 ? rawLng : 29.9032;
+  const radius = Number.isFinite(rawRadius) ? Math.min(Math.max(rawRadius, 1), 300) : 25;
 
   const groups = localGetNearbyGroups(lat, lng, radius);
   return NextResponse.json({ groups });

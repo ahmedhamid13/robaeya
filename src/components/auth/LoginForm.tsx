@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Globe, Loader2, Lock, Mail, User } from "lucide-react";
 import { COUNTRIES, DEFAULT_COUNTRY_CODE } from "@/lib/countries";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { translateError } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 
 interface LoginFormProps {
@@ -42,7 +43,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         options: { redirectTo },
       });
       if (oauthError) {
-        setError(oauthError.message);
+        setError(translateError(oauthError.message));
         setGoogleLoading(false);
       }
     } catch {
@@ -90,8 +91,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           setError(data.error ?? "تعذر إتمام العملية.");
           return;
         }
+        window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push(nextPath);
-        router.refresh();
         return;
       }
 
@@ -106,8 +107,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           setError("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
           return;
         }
+        window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push(nextPath);
-        router.refresh();
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
@@ -120,12 +121,12 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           },
         });
         if (signUpError) {
-          setError(signUpError.message);
+          setError(translateError(signUpError.message));
           return;
         }
         if (data.session) {
+          window.dispatchEvent(new Event("robaeya:auth-changed"));
           router.push(nextPath);
-          router.refresh();
         } else {
           setNotice(
             "تم إنشاء حسابك بنجاح! يرجى تأكيد بريدك الإلكتروني من الرسالة المرسلة إليك ثم تسجيل الدخول."

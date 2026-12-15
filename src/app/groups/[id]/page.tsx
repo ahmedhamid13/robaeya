@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,6 +24,18 @@ interface GroupPageProps {
   params: Promise<{ id: string }>;
 }
 
+const getSupabaseGroupById = cache(async (id: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("groups")
+    .select(
+      "id, creator_id, event_date, prayer_time, mosque_name, mosque_address, mosque_osm_id, mosque_lat, mosque_lng, max_members, visibility, invite_code, description, status, created_at"
+    )
+    .eq("id", id)
+    .maybeSingle();
+  return (data as RobaeyaGroup | null) ?? null;
+});
+
 export async function generateMetadata({
   params,
 }: GroupPageProps): Promise<Metadata> {
@@ -43,23 +56,16 @@ export async function generateMetadata({
       };
     }
 
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("groups")
-      .select("mosque_name, event_date, prayer_time, visibility")
-      .eq("id", id)
-      .eq("visibility", "public")
-      .maybeSingle();
-
-    if (!data) return { title: "مجموعة رباعية" };
-    const desc = `${formatArabicShortDate(data.event_date as string)} • ${formatPrayerTime(
+    const data = await getSupabaseGroupById(id);
+    if (!data || data.visibility !== "public") return { title: "مجموعة رباعية" };
+    const desc = `${formatArabicShortDate(data.event_date)} • ${formatPrayerTime(
       data.prayer_time as PrayerTime
     )}`;
     return {
-      title: data.mosque_name as string,
+      title: data.mosque_name,
       description: desc,
       openGraph: {
-        title: `رباعية — ${data.mosque_name as string}`,
+        title: `رباعية — ${data.mosque_name}`,
         description: desc,
       },
     };
@@ -104,31 +110,27 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
 
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [
+    {
+      data: { user },
+    },
+    group,
+    { data: memberRows },
+  ] = await Promise.all([
+    supabase.auth.getUser(),
+    getSupabaseGroupById(id),
+    supabase
+      .from("group_members")
+      .select(
+        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, avatar_url)"
+      )
+      .eq("group_id", id)
+      .order("joined_at", { ascending: true }),
+  ]);
 
-  const { data: groupRow, error: groupError } = await supabase
-    .from("groups")
-    .select(
-      "id, creator_id, event_date, prayer_time, mosque_name, mosque_address, mosque_osm_id, mosque_lat, mosque_lng, max_members, visibility, invite_code, description, status, created_at"
-    )
-    .eq("id", id)
-    .maybeSingle();
-
-  if (groupError || !groupRow) {
+  if (!group) {
     notFound();
   }
-
-  const group = groupRow as RobaeyaGroup;
-
-  const { data: memberRows } = await supabase
-    .from("group_members")
-    .select(
-      "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, avatar_url)"
-    )
-    .eq("group_id", id)
-    .order("joined_at", { ascending: true });
 
   const members: GroupMemberWithProfile[] = (memberRows ?? []).map((row) => ({
     group_id: row.group_id as string,
@@ -140,46 +142,56 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
       : (row.profile ?? null),
   }));
 
-  const isMember = Boolean(user && members.some((m) => m.user_id === user.id));
+  const currentMember = user
+    ? members.find((m) => m.user_id === user.id)
+    : undefined;
+  const isMember = Boolean(currentMember);
 
   let initialComments: GroupCommentWithProfile[] = [];
-  if (isMember) {
-    const { data: commentRows } = await supabase
-      .from("group_comments")
-      .select(
-        "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
-      )
-      .eq("group_id", id)
-      .order("created_at", { ascending: true });
-
-    initialComments = (commentRows ?? []).map((row) => ({
-      id: row.id as string,
-      group_id: row.group_id as string,
-      user_id: row.user_id as string,
-      body: row.body as string,
-      created_at: row.created_at as string,
-      profile: Array.isArray(row.profile)
-        ? (row.profile[0] ?? null)
-        : (row.profile ?? null),
-    }));
-  }
-
   let userActiveGroups: { id: string; event_date: string }[] = [];
-  let currentUserName = "مستخدم رباعية";
+  let currentUserName = currentMember?.profile?.full_name ?? "مستخدم رباعية";
 
   if (user) {
-    const [{ data: activeData }, { data: profile }] = await Promise.all([
+    const [commentsRes, activeRes, profileRes] = await Promise.all([
+      isMember
+        ? supabase
+            .from("group_comments")
+            .select(
+              "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
+            )
+            .eq("group_id", id)
+            .order("created_at", { ascending: true })
+        : Promise.resolve({ data: null }),
       supabase.rpc("get_my_active_groups"),
-      supabase
-        .from("profiles")
-        .select("full_name")
-        .eq("id", user.id)
-        .maybeSingle(),
+      isMember
+        ? Promise.resolve({ data: null })
+        : supabase
+            .from("profiles")
+            .select("full_name")
+            .eq("id", user.id)
+            .maybeSingle(),
     ]);
+
+    if (commentsRes.data) {
+      initialComments = commentsRes.data.map((row) => ({
+        id: row.id as string,
+        group_id: row.group_id as string,
+        user_id: row.user_id as string,
+        body: row.body as string,
+        created_at: row.created_at as string,
+        profile: Array.isArray(row.profile)
+          ? (row.profile[0] ?? null)
+          : (row.profile ?? null),
+      }));
+    }
+
     userActiveGroups = (
-      (activeData as ActiveGroupSummary[] | null) ?? []
+      (activeRes.data as ActiveGroupSummary[] | null) ?? []
     ).map((g) => ({ id: g.id, event_date: g.event_date }));
-    currentUserName = profile?.full_name ?? currentUserName;
+
+    if (profileRes.data?.full_name) {
+      currentUserName = profileRes.data.full_name;
+    }
   }
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
@@ -16,7 +17,6 @@ import {
 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
-import { MosquePickerMap } from "@/components/map/MosquePickerMap";
 import type {
   GroupVisibility,
   MosqueOption,
@@ -25,8 +25,23 @@ import type {
 import {
   formatArabicDate,
   formatPrayerTime,
+  getCairoDateOffsetISO,
   getCairoTodayISO,
+  translateError,
 } from "@/lib/format";
+
+const MosquePickerMap = dynamic(
+  () =>
+    import("@/components/map/MosquePickerMap").then((m) => m.MosquePickerMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[320px] w-full items-center justify-center rounded-2xl border border-stone-200 bg-stone-100 text-xs font-semibold text-stone-500">
+        جاري تحميل خريطة المساجد...
+      </div>
+    ),
+  }
+);
 
 export function CreateGroupForm({
   userCountryCode = "EG",
@@ -42,13 +57,7 @@ export function CreateGroupForm({
   const getInitialDate = () => {
     const booked = new Set(bookedDates);
     for (let offset = 0; offset < 14; offset++) {
-      const d = new Date(Date.now() + offset * 86400000);
-      const iso = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Africa/Cairo",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(d);
+      const iso = getCairoDateOffsetISO(offset);
       if (!booked.has(iso)) return iso;
     }
     return todayISO;
@@ -144,7 +153,7 @@ export function CreateGroupForm({
       );
 
       if (rpcError) {
-        setError(rpcError.message);
+        setError(translateError(rpcError.message));
         setConfirmOpen(false);
         return;
       }
@@ -152,7 +161,6 @@ export function CreateGroupForm({
       const created = data as { id: string } | null;
       if (created?.id) {
         router.push(`/groups/${created.id}`);
-        router.refresh();
       } else {
         router.push("/my-group");
       }

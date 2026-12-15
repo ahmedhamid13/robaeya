@@ -2,29 +2,28 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { sanitizeNextPath } from "@/lib/format";
 import {
   LOCAL_SESSION_COOKIE,
   localUpsertGoogleUser,
 } from "@/lib/local-store";
+import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const forwardedHost = request.headers.get("x-forwarded-host");
   const isProd = process.env.NODE_ENV === "production";
+  const siteUrl = getSiteUrl();
+  const allowedHost = new URL(siteUrl).host;
   const redirectOrigin =
-    isProd && forwardedHost ? `https://${forwardedHost}` : origin;
+    isProd && forwardedHost === allowedHost ? `https://${allowedHost}` : isProd ? siteUrl : origin;
 
   const code = searchParams.get("code");
   const nextParam = IS_LOCAL_MODE
     ? (searchParams.get("state") ?? searchParams.get("next") ?? "/groups")
     : (searchParams.get("next") ?? "/groups");
-  const safeNext =
-    nextParam.startsWith("/") &&
-    !nextParam.startsWith("//") &&
-    !nextParam.startsWith("/\\")
-      ? nextParam
-      : "/groups";
+  const safeNext = sanitizeNextPath(nextParam);
 
   // Local mode: handle real Google OAuth 2.0 callback directly
   if (IS_LOCAL_MODE) {
@@ -91,6 +90,7 @@ export async function GET(request: Request) {
       cookieStore.set(LOCAL_SESSION_COOKIE, localUser.id, {
         httpOnly: true,
         sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
         path: "/",
         maxAge: 60 * 60 * 24 * 30,
       });

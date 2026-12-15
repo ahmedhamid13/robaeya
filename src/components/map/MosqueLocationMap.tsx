@@ -24,11 +24,13 @@ export function MosqueLocationMap({
 }: MosqueLocationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    let cancelled = false;
     try {
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
@@ -45,15 +47,26 @@ export function MosqueLocationMap({
         "top-left"
       );
 
+      map.on("error", () => {
+        if (!cancelled && !map.isStyleLoaded()) {
+          setMapFailed(true);
+        }
+      });
+
       const el = document.createElement("div");
       el.className =
         "flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-emerald-800 text-amber-300 shadow-lg ring-4 ring-emerald-700/25";
       el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`;
 
-      new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+      markerRef.current = new maplibregl.Marker({ element: el })
+        .setLngLat([lng, lat])
+        .addTo(map);
       mapRef.current = map;
 
       return () => {
+        cancelled = true;
+        markerRef.current?.remove();
+        markerRef.current = null;
         map.remove();
         mapRef.current = null;
       };
@@ -61,6 +74,13 @@ export function MosqueLocationMap({
       const timer = setTimeout(() => setMapFailed(true), 0);
       return () => clearTimeout(timer);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!mapRef.current || !markerRef.current) return;
+    markerRef.current.setLngLat([lng, lat]);
+    mapRef.current.jumpTo({ center: [lng, lat] });
   }, [lat, lng]);
 
   if (mapFailed) {
