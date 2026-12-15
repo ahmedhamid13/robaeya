@@ -126,7 +126,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
     supabase
       .from("group_members")
       .select(
-        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, avatar_url)"
+        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, phone, avatar_url)"
       )
       .eq("group_id", id)
       .order("joined_at", { ascending: true }),
@@ -136,20 +136,36 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
     notFound();
   }
 
-  const members: GroupMemberWithProfile[] = (memberRows ?? []).map((row) => ({
-    group_id: row.group_id as string,
-    user_id: row.user_id as string,
-    role: row.role as "creator" | "member",
-    joined_at: row.joined_at as string,
-    profile: Array.isArray(row.profile)
+  const isMember = Boolean(
+    user && (memberRows ?? []).some((row) => row.user_id === user.id)
+  );
+
+  const members: GroupMemberWithProfile[] = (memberRows ?? []).map((row) => {
+    const rawProfile = Array.isArray(row.profile)
       ? (row.profile[0] ?? null)
-      : (row.profile ?? null),
-  }));
+      : (row.profile ?? null);
+    return {
+      group_id: row.group_id as string,
+      user_id: row.user_id as string,
+      role: row.role as "creator" | "member",
+      joined_at: row.joined_at as string,
+      profile: rawProfile
+        ? {
+            id: rawProfile.id as string,
+            full_name: rawProfile.full_name as string,
+            completed_count: Number(rawProfile.completed_count ?? 0),
+            phone: isMember
+              ? ((rawProfile.phone as string | null | undefined) ?? null)
+              : null,
+            avatar_url: (rawProfile.avatar_url as string | null) ?? null,
+          }
+        : null,
+    };
+  });
 
   const currentMember = user
     ? members.find((m) => m.user_id === user.id)
     : undefined;
-  const isMember = Boolean(currentMember);
 
   let initialComments: GroupCommentWithProfile[] = [];
   let pendingRequests: GroupJoinRequestWithProfile[] = [];

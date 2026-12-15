@@ -19,6 +19,7 @@ import {
   LogOut,
   MapPin,
   Pencil,
+  Phone,
   Share2,
   User,
   UserCheck,
@@ -1001,6 +1002,16 @@ export function GroupDetailClient({
                             <Award className="h-3 w-3 shrink-0 text-amber-600" />
                             <span>{formatCompletedScore(score)}</span>
                           </span>
+                        )}
+                        {isMember && member.profile?.phone && (
+                          <a
+                            href={`tel:${member.profile.phone}`}
+                            dir="ltr"
+                            className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline"
+                          >
+                            <Phone className="h-3 w-3 shrink-0" />
+                            <span>{member.profile.phone}</span>
+                          </a>
                         )}
                       </div>
                     </div>

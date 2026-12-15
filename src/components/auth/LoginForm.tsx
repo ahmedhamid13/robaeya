@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Globe, Loader2, Lock, Mail, User } from "lucide-react";
-import { COUNTRIES, DEFAULT_COUNTRY_CODE } from "@/lib/countries";
+import { Globe, Loader2, Lock, Mail, Phone, User } from "lucide-react";
+import {
+  COUNTRIES,
+  DEFAULT_COUNTRY_CODE,
+  getCountryByCode,
+  validateAndFormatMobilePhone,
+} from "@/lib/countries";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { translateError } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -18,6 +23,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [fullName, setFullName] = useState("");
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
+  const [phoneInput, setPhoneInput] = useState("");
+  const selectedCountry = getCountryByCode(countryCode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -72,6 +79,16 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       return;
     }
 
+    let formattedPhone: string | null = null;
+    if (mode === "signup" && phoneInput.trim()) {
+      const check = validateAndFormatMobilePhone(phoneInput, countryCode);
+      if (!check.ok) {
+        setError(check.error);
+        return;
+      }
+      formattedPhone = check.e164;
+    }
+
     setLoading(true);
     try {
       if (IS_LOCAL_MODE) {
@@ -84,6 +101,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
             password,
             fullName: fullName.trim(),
             countryCode,
+            phone: formattedPhone,
           }),
         });
         const data = (await res.json()) as { error?: string };
@@ -114,7 +132,11 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           email: email.trim(),
           password,
           options: {
-            data: { full_name: fullName.trim(), country_code: countryCode },
+            data: {
+              full_name: fullName.trim(),
+              country_code: countryCode,
+              phone: formattedPhone,
+            },
             emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
               nextPath
             )}`,
@@ -281,15 +303,49 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
                 <select
                   id="countryCode"
                   value={countryCode}
-                  onChange={(e) => setCountryCode(e.target.value)}
+                  onChange={(e) => {
+                    setCountryCode(e.target.value);
+                    setError(null);
+                  }}
                   className="min-h-[48px] w-full appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pr-10 pl-4 text-sm font-semibold text-stone-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
                 >
                   {COUNTRIES.map((c) => (
                     <option key={c.code} value={c.code}>
-                      {c.nameAr}
+                      {c.nameAr} (+{c.dialCode})
                     </option>
                   ))}
                 </select>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="signupPhone"
+                className="mb-1.5 block text-sm font-semibold text-stone-700"
+              >
+                رقم المحمول{" "}
+                <span className="text-xs font-normal text-stone-400">
+                  (اختياري — للتواصل مع أعضاء مجموعتك فقط)
+                </span>
+              </label>
+              <div className="flex items-stretch gap-2" dir="ltr">
+                <span className="inline-flex min-h-[48px] shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-extrabold text-emerald-900">
+                  <Phone className="h-3.5 w-3.5 text-emerald-700" />
+                  <span>+{selectedCountry.dialCode}</span>
+                </span>
+                <input
+                  id="signupPhone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  value={phoneInput}
+                  onChange={(e) => {
+                    setPhoneInput(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder={selectedCountry.mobileExample}
+                  className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                />
               </div>
             </div>
           </>

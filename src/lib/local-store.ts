@@ -22,6 +22,7 @@ import {
   haversineKm,
   isGroupDateActive,
 } from "@/lib/format";
+import { validateAndFormatMobilePhone } from "@/lib/countries";
 
 export const LOCAL_SESSION_COOKIE = "robaeya_local_uid";
 
@@ -315,6 +316,7 @@ export function localGetUserById(userId: string | null | undefined) {
   return {
     ...user,
     country_code: user.country_code || "EG",
+    phone: user.phone ?? null,
     completed_count: user.completed_count ?? 0,
   };
 }
@@ -334,19 +336,26 @@ export function localSignUp(
   fullName: string,
   email: string,
   password: string,
-  countryCode = "EG"
+  countryCode = "EG",
+  phone?: string | null
 ) {
   const db = readDb();
   const normalizedEmail = email.trim().toLowerCase();
   if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
     throw new Error("هذا البريد الإلكتروني مسجل بالفعل. قم بتسجيل الدخول.");
   }
+  const resolvedCountry = (countryCode || "EG").trim().toUpperCase();
+  const phoneCheck = validateAndFormatMobilePhone(phone, resolvedCountry);
+  if (!phoneCheck.ok) {
+    throw new Error(phoneCheck.error);
+  }
   const newUser: LocalUserRecord = {
     id: crypto.randomUUID(),
     email: normalizedEmail,
     password,
     full_name: fullName.trim() || "مستخدم رباعية",
-    country_code: (countryCode || "EG").trim().toUpperCase(),
+    country_code: resolvedCountry,
+    phone: phoneCheck.e164,
     completed_count: 0,
     avatar_url: null,
     created_at: new Date().toISOString(),
@@ -412,15 +421,30 @@ export function localGoogleDemoSignIn() {
 export function localUpdateProfile(
   userId: string,
   fullName: string,
-  countryCode?: string
+  countryCode?: string,
+  phone?: string | null
 ) {
   const db = readDb();
   const user = db.users.find((u) => u.id === userId);
   if (!user) throw new Error("المستخدم غير موجود.");
-  user.full_name = fullName.trim();
-  if (countryCode) {
-    user.country_code = countryCode.trim().toUpperCase();
+  const trimmedName = fullName.trim();
+  if (trimmedName.length < 2) {
+    throw new Error("الاسم يجب أن يكون حرفين على الأقل.");
   }
+  const nextCountry = countryCode
+    ? countryCode.trim().toUpperCase()
+    : user.country_code || "EG";
+
+  if (phone !== undefined) {
+    const phoneCheck = validateAndFormatMobilePhone(phone, nextCountry);
+    if (!phoneCheck.ok) {
+      throw new Error(phoneCheck.error);
+    }
+    user.phone = phoneCheck.e164;
+  }
+
+  user.full_name = trimmedName;
+  user.country_code = nextCountry;
   writeDb(db);
   return user;
 }
@@ -543,6 +567,7 @@ export function localGetGroupDetail(groupId: string, viewerId: string | null) {
               id: u.id,
               full_name: u.full_name,
               completed_count: u.completed_count ?? 0,
+              phone: isMember ? (u.phone ?? null) : null,
               avatar_url: u.avatar_url,
             }
           : null,

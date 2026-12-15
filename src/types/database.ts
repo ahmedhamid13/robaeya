@@ -9,6 +9,7 @@ export interface Profile {
   id: string;
   full_name: string;
   country_code: string;
+  phone?: string | null;
   completed_count: number;
   avatar_url: string | null;
   created_at: string;
@@ -61,6 +62,7 @@ export interface GroupMemberWithProfile {
     id: string;
     full_name: string;
     completed_count?: number;
+    phone?: string | null;
     avatar_url: string | null;
   } | null;
 }
@@ -75,6 +77,7 @@ export interface GroupCommentWithProfile {
     id: string;
     full_name: string;
     completed_count?: number;
+    phone?: string | null;
     avatar_url: string | null;
   } | null;
 }
@@ -119,6 +122,7 @@ export interface GroupJoinRequestWithProfile {
     id: string;
     full_name: string;
     completed_count?: number;
+    phone?: string | null;
     avatar_url: string | null;
   } | null;
 }

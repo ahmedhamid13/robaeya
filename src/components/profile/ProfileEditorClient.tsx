@@ -2,8 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
-import { COUNTRIES, DEFAULT_COUNTRY_CODE } from "@/lib/countries";
+import { Check, Loader2, Phone } from "lucide-react";
+import {
+  COUNTRIES,
+  DEFAULT_COUNTRY_CODE,
+  extractLocalPhoneInput,
+  getCountryByCode,
+  validateAndFormatMobilePhone,
+} from "@/lib/countries";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { translateError } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -12,25 +18,38 @@ export function ProfileEditorClient({
   userId,
   initialName,
   initialCountryCode,
+  initialPhone = null,
 }: {
   userId: string;
   initialName: string;
   initialCountryCode: string;
+  initialPhone?: string | null;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [countryCode, setCountryCode] = useState(
     initialCountryCode || DEFAULT_COUNTRY_CODE
   );
+  const [phoneInput, setPhoneInput] = useState(() =>
+    extractLocalPhoneInput(initialPhone, initialCountryCode || DEFAULT_COUNTRY_CODE)
+  );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedCountry = getCountryByCode(countryCode);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (trimmed.length < 2) {
       setError("الاسم يجب أن يكون حرفين على الأقل.");
+      return;
+    }
+
+    const phoneCheck = validateAndFormatMobilePhone(phoneInput, countryCode);
+    if (!phoneCheck.ok) {
+      setError(phoneCheck.error);
       return;
     }
 
@@ -46,12 +65,14 @@ export function ProfileEditorClient({
             action: "updateProfile",
             fullName: trimmed,
             countryCode,
+            phone: phoneCheck.e164,
           }),
         });
         const data = (await res.json()) as { error?: string };
         if (!res.ok) {
           setError(data.error ?? "تعذر حفظ البيانات.");
         } else {
+          setPhoneInput(extractLocalPhoneInput(phoneCheck.e164, countryCode));
           setSaved(true);
           router.refresh();
         }
@@ -61,12 +82,17 @@ export function ProfileEditorClient({
       const supabase = createClient();
       const { error: updateError } = await supabase
         .from("profiles")
-        .update({ full_name: trimmed, country_code: countryCode })
+        .update({
+          full_name: trimmed,
+          country_code: countryCode,
+          phone: phoneCheck.e164,
+        })
         .eq("id", userId);
 
       if (updateError) {
         setError(translateError(updateError.message));
       } else {
+        setPhoneInput(extractLocalPhoneInput(phoneCheck.e164, countryCode));
         setSaved(true);
         router.refresh();
       }
@@ -103,7 +129,7 @@ export function ProfileEditorClient({
           htmlFor="profileCountry"
           className="mb-1.5 block text-sm font-semibold text-stone-700"
         >
-          البلد (تظهر مساجد هذا البلد فقط عند إنشاء مجموعة)
+          البلد (تظهر مساجد هذا البلد ويُتحقق من رقم المحمول حسبه)
         </label>
         <select
           id="profileCountry"
@@ -111,15 +137,55 @@ export function ProfileEditorClient({
           onChange={(e) => {
             setCountryCode(e.target.value);
             setSaved(false);
+            setError(null);
           }}
           className="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
         >
           {COUNTRIES.map((c) => (
             <option key={c.code} value={c.code}>
-              {c.nameAr}
+              {c.nameAr} (+{c.dialCode})
             </option>
           ))}
         </select>
+      </div>
+
+      <div>
+        <label
+          htmlFor="profilePhone"
+          className="mb-1.5 block text-sm font-semibold text-stone-700"
+        >
+          رقم المحمول{" "}
+          <span className="text-xs font-normal text-stone-400">
+            (اختياري — يظهر لأعضاء مجموعتك فقط عند التفعيل)
+          </span>
+        </label>
+        <div className="flex items-stretch gap-2" dir="ltr">
+          <span className="inline-flex min-h-[48px] shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-xs font-extrabold text-emerald-900">
+            <Phone className="h-3.5 w-3.5 text-emerald-700" />
+            <span>+{selectedCountry.dialCode}</span>
+          </span>
+          <input
+            id="profilePhone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel-national"
+            value={phoneInput}
+            onChange={(e) => {
+              setPhoneInput(e.target.value);
+              setSaved(false);
+              setError(null);
+            }}
+            placeholder={selectedCountry.mobileExample}
+            className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+          />
+        </div>
+        <p className="mt-1 text-[11px] text-stone-400">
+          مثال لـ {selectedCountry.nameAr}:{" "}
+          <span dir="ltr" className="font-mono">
+            {selectedCountry.mobileExample}
+          </span>{" "}
+          — اتركه فارغاً لحذف الرقم.
+        </p>
       </div>
 
       <button
@@ -135,7 +201,7 @@ export function ProfileEditorClient({
         <span>{saved ? "تم الحفظ" : "حفظ التعديلات"}</span>
       </button>
 
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
     </form>
   );
 }

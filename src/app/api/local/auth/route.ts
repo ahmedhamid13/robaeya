@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       password?: string;
       fullName?: string;
       countryCode?: string;
+      phone?: string | null;
     };
 
     const cookieStore = await cookies();
@@ -39,7 +40,8 @@ export async function POST(request: Request) {
       const updated = localUpdateProfile(
         current.id,
         body.fullName ?? "",
-        body.countryCode
+        body.countryCode,
+        body.phone
       );
       return NextResponse.json({ user: updated });
     }
@@ -50,7 +52,8 @@ export async function POST(request: Request) {
         body.fullName ?? "",
         body.email ?? "",
         body.password ?? "",
-        body.countryCode ?? "EG"
+        body.countryCode ?? "EG",
+        body.phone
       );
     } else {
       user = localSignIn(body.email ?? "", body.password ?? "");

@@ -30,6 +30,8 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS country_code text NOT NULL DEFAULT 'EG';
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS completed_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS phone text CHECK (phone IS NULL OR phone ~ '^\+[1-9][0-9]{7,14}$');
 
 -- Automatically create a profile row on new signup (Email/Password or Google OAuth)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -41,6 +43,7 @@ AS $$
 DECLARE
   v_name text;
   v_country text;
+  v_phone text;
   v_avatar text;
 BEGIN
   v_name := COALESCE(
@@ -53,13 +56,17 @@ BEGIN
     NULLIF(trim(NEW.raw_user_meta_data ->> 'country_code'), ''),
     'EG'
   ));
+  v_phone := NULLIF(trim(COALESCE(NEW.raw_user_meta_data ->> 'phone', '')), '');
+  IF v_phone IS NOT NULL AND v_phone !~ '^\+[1-9][0-9]{7,14}$' THEN
+    v_phone := NULL;
+  END IF;
   v_avatar := COALESCE(
     NULLIF(trim(NEW.raw_user_meta_data ->> 'avatar_url'), ''),
     NULLIF(trim(NEW.raw_user_meta_data ->> 'picture'), '')
   );
 
-  INSERT INTO public.profiles (id, full_name, country_code, avatar_url)
-  VALUES (NEW.id, v_name, v_country, v_avatar)
+  INSERT INTO public.profiles (id, full_name, country_code, phone, avatar_url)
+  VALUES (NEW.id, v_name, v_country, v_phone, v_avatar)
   ON CONFLICT (id) DO NOTHING;
 
   RETURN NEW;

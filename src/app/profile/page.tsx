@@ -21,6 +21,7 @@ export default async function ProfilePage() {
   let userEmail = "";
   let displayName = "مستخدم رباعية";
   let countryCode = "EG";
+  let phone: string | null = null;
   let completedCount = 0;
   let activeGroupCount = 0;
 
@@ -31,6 +32,7 @@ export default async function ProfilePage() {
     userEmail = localUser.email;
     displayName = localUser.full_name;
     countryCode = localUser.country_code || "EG";
+    phone = localUser.phone ?? null;
     completedCount = localUser.completed_count ?? 0;
     activeGroupCount = localGetActiveGroups(localUser.id).length;
   } else {
@@ -43,7 +45,7 @@ export default async function ProfilePage() {
     const [{ data: profile }, { data: activeData }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("full_name, country_code, completed_count, avatar_url")
+        .select("full_name, country_code, phone, completed_count, avatar_url")
         .eq("id", user.id)
         .maybeSingle(),
       supabase.rpc("get_my_active_groups"),
@@ -57,6 +59,7 @@ export default async function ProfilePage() {
       user.email?.split("@")[0] ||
       "مستخدم رباعية";
     countryCode = profile?.country_code || "EG";
+    phone = (profile?.phone as string | null | undefined) ?? null;
     completedCount = Number(profile?.completed_count ?? 0);
     activeGroupCount = ((activeData as ActiveGroupSummary[] | null) ?? []).length;
   }
@@ -109,6 +112,7 @@ export default async function ProfilePage() {
           userId={userId}
           initialName={displayName}
           initialCountryCode={countryCode}
+          initialPhone={phone}
         />
 
         <hr className="border-stone-100" />
