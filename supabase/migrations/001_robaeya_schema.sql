@@ -1,0 +1,135 @@
+-- ============================================================================
+-- Roba'eya (رباعية) — 001 Initial Schema
+-- Extensions, tables, indexes, and automatic profile creation trigger
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- Helper: current local date in Africa/Cairo (used to determine active groups)
+CREATE OR REPLACE FUNCTION public.robaeya_today()
+RETURNS date
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT (now() AT TIME ZONE 'Africa/Cairo')::date;
+$$;
+
+-- 1. Profiles table (mirrors auth.users)
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name text NOT NULL,
+  country_code text NOT NULL DEFAULT 'EG',
+  avatar_url text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS country_code text NOT NULL DEFAULT 'EG';
+
+-- Automatically create a profile row on new signup (Email/Password or Google OAuth)
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_name text;
+  v_country text;
+  v_avatar text;
+BEGIN
+  v_name := COALESCE(
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'full_name'), ''),
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'name'), ''),
+    NULLIF(split_part(COALESCE(NEW.email, ''), '@', 1), ''),
+    'مستخدم رباعية'
+  );
+  v_country := upper(COALESCE(
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'country_code'), ''),
+    'EG'
+  ));
+  v_avatar := COALESCE(
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'avatar_url'), ''),
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'picture'), '')
+  );
+
+  INSERT INTO public.profiles (id, full_name, country_code, avatar_url)
+  VALUES (NEW.id, v_name, v_country, v_avatar)
+  ON CONFLICT (id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_user();
+
+-- 2. Groups table (مجموعات الرباعية)
+CREATE TABLE IF NOT EXISTS public.groups (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  creator_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  event_date date NOT NULL,
+  prayer_time text NOT NULL CHECK (prayer_time IN ('dhuhr', 'asr')),
+  mosque_name text NOT NULL CHECK (char_length(trim(mosque_name)) BETWEEN 2 AND 160),
+  mosque_address text,
+  mosque_osm_id text NOT NULL CHECK (char_length(trim(mosque_osm_id)) > 0),
+  mosque_lat double precision NOT NULL CHECK (mosque_lat BETWEEN -90 AND 90),
+  mosque_lng double precision NOT NULL CHECK (mosque_lng BETWEEN -180 AND 180),
+  location geography(Point, 4326) NOT NULL,
+  max_members smallint NOT NULL DEFAULT 5 CHECK (max_members BETWEEN 2 AND 5),
+  visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+  invite_code text UNIQUE,
+  description text CHECK (description IS NULL OR char_length(description) <= 1000),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_groups_location ON public.groups USING GIST (location);
+CREATE INDEX IF NOT EXISTS idx_groups_active_lookup
+  ON public.groups (status, visibility, event_date);
+CREATE INDEX IF NOT EXISTS idx_groups_creator ON public.groups (creator_id);
+CREATE INDEX IF NOT EXISTS idx_groups_invite_code
+  ON public.groups (upper(invite_code))
+  WHERE invite_code IS NOT NULL;
+
+-- 3. Group Members table
+CREATE TABLE IF NOT EXISTS public.group_members (
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  role text NOT NULL DEFAULT 'member' CHECK (role IN ('creator', 'member')),
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (group_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_group_members_user ON public.group_members (user_id);
+
+-- 4. Group Comments table (التنسيق بدون Realtime مدفوع)
+CREATE TABLE IF NOT EXISTS public.group_comments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  body text NOT NULL CHECK (char_length(trim(body)) BETWEEN 1 AND 500),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_group_comments_group_created
+  ON public.group_comments (group_id, created_at ASC);
+
+-- 5. Simple non-live Notifications table (for group edits / cancellations)
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  group_id uuid REFERENCES public.groups(id) ON DELETE SET NULL,
+  title text NOT NULL,
+  body text NOT NULL,
+  is_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+  ON public.notifications (user_id, is_read, created_at DESC);

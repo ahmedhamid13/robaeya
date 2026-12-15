@@ -1,0 +1,102 @@
+export type PrayerTime = "dhuhr" | "asr";
+export type GroupVisibility = "public" | "private";
+export type GroupStatus = "active" | "cancelled";
+export type MemberRole = "creator" | "member";
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  country_code: string;
+  avatar_url: string | null;
+  created_at: string;
+}
+
+export interface RobaeyaGroup {
+  id: string;
+  creator_id: string;
+  event_date: string; // YYYY-MM-DD
+  prayer_time: PrayerTime;
+  mosque_name: string;
+  mosque_address: string | null;
+  mosque_osm_id: string;
+  mosque_lat: number;
+  mosque_lng: number;
+  max_members: number;
+  visibility: GroupVisibility;
+  invite_code: string | null;
+  description: string | null;
+  status: GroupStatus;
+  created_at: string;
+}
+
+export interface NearbyGroupItem {
+  id: string;
+  creator_id: string;
+  creator_name: string;
+  event_date: string;
+  prayer_time: PrayerTime;
+  mosque_name: string;
+  mosque_address: string | null;
+  mosque_lat: number;
+  mosque_lng: number;
+  max_members: number;
+  member_count: number;
+  description: string | null;
+  distance_km: number;
+  created_at: string;
+}
+
+export interface GroupMemberWithProfile {
+  group_id: string;
+  user_id: string;
+  role: MemberRole;
+  joined_at: string;
+  profile: {
+    id: string;
+    full_name: string;
+    avatar_url: string | null;
+  } | null;
+}
+
+export interface GroupCommentWithProfile {
+  id: string;
+  group_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+  profile: {
+    id: string;
+    full_name: string;
+    avatar_url: string | null;
+  } | null;
+}
+
+export interface MosqueOption {
+  osmId: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+}
+
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  group_id: string | null;
+  title: string;
+  body: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface ActiveGroupSummary {
+  id: string;
+  event_date: string;
+  prayer_time: PrayerTime;
+  mosque_name: string;
+  mosque_address: string | null;
+  max_members: number;
+  visibility: GroupVisibility;
+  role: MemberRole;
+  member_count: number;
+}

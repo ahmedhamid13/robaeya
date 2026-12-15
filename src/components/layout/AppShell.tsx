@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { TopNav } from "./TopNav";
+import { BottomNav } from "./BottomNav";
+import { InstallBanner } from "@/components/pwa/InstallBanner";
+import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { createClient } from "@/lib/supabase/client";
+
+const HIDE_CHROME_ROUTES = ["/login"];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const hideChrome = HIDE_CHROME_ROUTES.some((route) =>
+    pathname.startsWith(route)
+  );
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // Single shared unread notifications fetch per route change (avoids duplicate mobile/desktop requests)
+  useEffect(() => {
+    if (hideChrome) return;
+    let cancelled = false;
+
+    const loadUnread = async () => {
+      try {
+        if (IS_LOCAL_MODE) {
+          const res = await fetch("/api/local/notifications");
+          if (!res.ok || cancelled) return;
+          const data = (await res.json()) as { unreadCount?: number };
+          if (!cancelled) setUnreadCount(data.unreadCount ?? 0);
+          return;
+        }
+
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user || cancelled) {
+          if (!cancelled) setUnreadCount(0);
+          return;
+        }
+
+        const { count } = await supabase
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("is_read", false);
+
+        if (!cancelled) setUnreadCount(count ?? 0);
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    void loadUnread();
+    const onRefresh = () => {
+      void loadUnread();
+    };
+    window.addEventListener("robaeya:notifications-updated", onRefresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("robaeya:notifications-updated", onRefresh);
+    };
+  }, [pathname, hideChrome]);
+
+  if (hideChrome) {
+    return <main className="min-h-dvh">{children}</main>;
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-[#faf8f5]">
+      <InstallBanner />
+      <TopNav unreadCount={unreadCount} />
+
+      {/* Compact mobile top bar */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-stone-200/80 bg-[#faf8f5]/95 px-4 backdrop-blur-md md:hidden">
+        <Link href="/">
+          <RobaeyaLogo size="sm" />
+        </Link>
+        <div className="flex items-center gap-1.5">
+          <NotificationBell unreadCount={unreadCount} />
+        </div>
+      </header>
+
+      <main className="flex-1 pb-24 md:pb-12">{children}</main>
+
+      <BottomNav />
+    </div>
+  );
+}

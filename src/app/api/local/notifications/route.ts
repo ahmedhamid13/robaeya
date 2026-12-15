@@ -1,0 +1,33 @@
+import { NextResponse } from "next/server";
+import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { getLocalSessionUser } from "@/lib/local-session";
+import {
+  localGetNotifications,
+  localMarkNotificationsRead,
+} from "@/lib/local-store";
+
+export async function GET() {
+  if (!IS_LOCAL_MODE) {
+    return NextResponse.json({ error: "Not enabled" }, { status: 404 });
+  }
+  const user = await getLocalSessionUser();
+  if (!user) {
+    return NextResponse.json({ notifications: [], unreadCount: 0 });
+  }
+  const notifications = localGetNotifications(user.id);
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  return NextResponse.json({ notifications, unreadCount });
+}
+
+export async function POST(request: Request) {
+  if (!IS_LOCAL_MODE) {
+    return NextResponse.json({ error: "Not enabled" }, { status: 404 });
+  }
+  const user = await getLocalSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const body = (await request.json()) as { notificationId?: string };
+  localMarkNotificationsRead(user.id, body.notificationId);
+  return NextResponse.json({ ok: true });
+}

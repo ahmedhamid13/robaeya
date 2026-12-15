@@ -1,0 +1,868 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import type {
+  AppNotification,
+  GroupCommentWithProfile,
+  GroupMemberWithProfile,
+  GroupVisibility,
+  NearbyGroupItem,
+  PrayerTime,
+  Profile,
+  RobaeyaGroup,
+} from "@/types/database";
+import {
+  formatPrayerTime,
+  getCairoTodayISO,
+  isGroupDateActive,
+} from "@/lib/format";
+
+export const LOCAL_SESSION_COOKIE = "robaeya_local_uid";
+
+interface LocalUserRecord extends Profile {
+  email: string;
+  password: string;
+}
+
+interface LocalMemberRecord {
+  group_id: string;
+  user_id: string;
+  role: "creator" | "member";
+  joined_at: string;
+}
+
+interface LocalCommentRecord {
+  id: string;
+  group_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+}
+
+interface LocalDatabase {
+  users: LocalUserRecord[];
+  groups: RobaeyaGroup[];
+  members: LocalMemberRecord[];
+  comments: LocalCommentRecord[];
+  notifications?: AppNotification[];
+}
+
+const DATA_DIR = path.resolve(process.cwd(), ".local-data");
+const DATA_FILE = path.join(DATA_DIR, "robaeya.json");
+
+function cairoDateOffset(days: number): string {
+  const d = new Date(Date.now() + days * 86400000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+function haversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
+}
+
+function generateInviteCode(existing: Set<string>): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (let attempt = 0; attempt < 30; attempt++) {
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    if (!existing.has(code)) return code;
+  }
+  return `RB${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function createInitialSeedData(): LocalDatabase {
+  const now = new Date().toISOString();
+
+  const users: LocalUserRecord[] = [
+    {
+      id: "11111111-1111-4111-8111-111111111101",
+      email: "ahmed.alex@robaeya.local",
+      password: "Password123!",
+      full_name: "أحمد محمود",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: now,
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111102",
+      email: "youssef.alex@robaeya.local",
+      password: "Password123!",
+      full_name: "يوسف عبد الرحمن",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: now,
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111103",
+      email: "omar.alex@robaeya.local",
+      password: "Password123!",
+      full_name: "عمر حسن",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: now,
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111104",
+      email: "karim.alex@robaeya.local",
+      password: "Password123!",
+      full_name: "كريم طارق",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: now,
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111105",
+      email: "mostafa.alex@robaeya.local",
+      password: "Password123!",
+      full_name: "مصطفى إبراهيم",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: now,
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111106",
+      email: "tarek.alex@robaeya.local",
+      password: "Password123!",
+      full_name: "طارق سعيد",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: now,
+    },
+  ];
+
+  const g1 = "22222222-2222-4222-8222-222222222201";
+  const g2 = "22222222-2222-4222-8222-222222222202";
+  const g3 = "22222222-2222-4222-8222-222222222203";
+  const g4 = "22222222-2222-4222-8222-222222222204";
+  const g5 = "22222222-2222-4222-8222-222222222205";
+
+  const groups: RobaeyaGroup[] = [
+    {
+      id: g1,
+      creator_id: users[0].id,
+      event_date: cairoDateOffset(0),
+      prayer_time: "dhuhr",
+      mosque_name: "مسجد القائد إبراهيم",
+      mosque_address: "ميدان محطة الرمل، وسط الإسكندرية",
+      mosque_osm_id: "way/seed-qaed-ibrahim",
+      mosque_lat: 31.2016,
+      mosque_lng: 29.9032,
+      max_members: 5,
+      visibility: "public",
+      invite_code: null,
+      description:
+        "نتجمع قبل صلاة الظهر بـ ١٥ دقيقة عند الباب البحري. بعد الجنازة نوزع وجبات إطعام حول محطة الرمل، ثم نزور مريضاً في مستشفى الميري القريب.",
+      status: "active",
+      created_at: now,
+    },
+    {
+      id: g2,
+      creator_id: users[1].id,
+      event_date: cairoDateOffset(1),
+      prayer_time: "asr",
+      mosque_name: "مسجد المواساة",
+      mosque_address: "طريق الحرية، الحضرة، الإسكندرية",
+      mosque_osm_id: "way/seed-mowasah",
+      mosque_lat: 31.2085,
+      mosque_lng: 29.9275,
+      max_members: 4,
+      visibility: "public",
+      invite_code: null,
+      description:
+        "مسجد المواساة غالباً فيه جنازات بعد العصر. بعد الدفن نتوجه لإطعام المحتاجين في محيط الحضرة ثم عيادة مريض في مستشفى المواساة المجاور.",
+      status: "active",
+      created_at: now,
+    },
+    {
+      id: g3,
+      creator_id: users[2].id,
+      event_date: cairoDateOffset(2),
+      prayer_time: "dhuhr",
+      mosque_name: "مسجد سيدي جابر الشيخ",
+      mosque_address: "شارع بورسعيد، سيدي جابر، الإسكندرية",
+      mosque_osm_id: "way/seed-sidi-gaber",
+      mosque_lat: 31.2244,
+      mosque_lng: 29.9419,
+      max_members: 5,
+      visibility: "public",
+      invite_code: null,
+      description:
+        "نتقابل بعد صلاة الظهر مباشرة، نشارك في تشييع الجنازة، وبعدها نمر على مطعم خيري لتوزيع وجبات ثم عيادة مريض في مستشفى سيدي جابر.",
+      status: "active",
+      created_at: now,
+    },
+    {
+      id: g4,
+      creator_id: users[3].id,
+      event_date: cairoDateOffset(1),
+      prayer_time: "dhuhr",
+      mosque_name: "مسجد شرق المدينة",
+      mosque_address: "شارع خليل حمادة، سيدي بشر، الإسكندرية",
+      mosque_osm_id: "way/seed-sharq-elmadina",
+      mosque_lat: 31.2578,
+      mosque_lng: 29.9854,
+      max_members: 3,
+      visibility: "public",
+      invite_code: null,
+      description:
+        "مجموعة لسكان شرق الإسكندرية (سيدي بشر وميامي). نبدأ بصلاة الظهر والجنازة ثم توزيع إطعام وعيادة مريض في مستشفى شرق المدينة القريب.",
+      status: "active",
+      created_at: now,
+    },
+    {
+      id: g5,
+      creator_id: users[4].id,
+      event_date: cairoDateOffset(0),
+      prayer_time: "asr",
+      mosque_name: "مسجد أبو العباس المرسي",
+      mosque_address: "ميدان المساجد، بحري، الإسكندرية",
+      mosque_osm_id: "way/seed-abu-elabbas",
+      mosque_lat: 31.2059,
+      mosque_lng: 29.8825,
+      max_members: 5,
+      visibility: "private",
+      invite_code: "ALEX26",
+      description:
+        "مجموعة خاصة للأصدقاء في بحري — نبدأ بالعصر في ساحة المرسي أبو العباس ثم إطعام مساكين على الكورنيش وعيادة مريض قريب.",
+      status: "active",
+      created_at: now,
+    },
+  ];
+
+  const members: LocalMemberRecord[] = [
+    { group_id: g1, user_id: users[0].id, role: "creator", joined_at: now },
+    { group_id: g1, user_id: users[5].id, role: "member", joined_at: now },
+    { group_id: g2, user_id: users[1].id, role: "creator", joined_at: now },
+    { group_id: g3, user_id: users[2].id, role: "creator", joined_at: now },
+    { group_id: g4, user_id: users[3].id, role: "creator", joined_at: now },
+    { group_id: g5, user_id: users[4].id, role: "creator", joined_at: now },
+  ];
+
+  const comments: LocalCommentRecord[] = [
+    {
+      id: "33333333-3333-4333-8333-333333333301",
+      group_id: g1,
+      user_id: users[0].id,
+      body: "السلام عليكم يا شباب، بإذن الله نبيت نية الصيام من الليلة ونتقابل عند الباب الرئيسي قبل الظهر بربع ساعة.",
+      created_at: now,
+    },
+    {
+      id: "33333333-3333-4333-8333-333333333302",
+      group_id: g1,
+      user_id: users[5].id,
+      body: "وعليكم السلام، ممتاز جداً. أنا هجيب معايا ٥ وجبات جاهزة للإطعام بعد الصلاة إن شاء الله.",
+      created_at: now,
+    },
+    {
+      id: "33333333-3333-4333-8333-333333333303",
+      group_id: g2,
+      user_id: users[1].id,
+      body: "بإذن الله التجمع عند الساحة الأمامية لمسجد المواساة قبل أذان العصر بـ ١٠ دقائق.",
+      created_at: now,
+    },
+    {
+      id: "33333333-3333-4333-8333-333333333304",
+      group_id: g5,
+      user_id: users[4].id,
+      body: "أهلاً بكم في المجموعة الخاصة، كود الدعوة هو ALEX26 لمن يريد الانضمام.",
+      created_at: now,
+    },
+  ];
+
+  return { users, groups, members, comments, notifications: [] };
+}
+
+function readDb(): LocalDatabase {
+  if (!fs.existsSync(DATA_FILE)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const seed = createInitialSeedData();
+    fs.writeFileSync(DATA_FILE, JSON.stringify(seed, null, 2), "utf8");
+    return seed;
+  }
+  const raw = fs.readFileSync(DATA_FILE, "utf8");
+  return JSON.parse(raw) as LocalDatabase;
+}
+
+function writeDb(db: LocalDatabase): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2), "utf8");
+}
+
+export function localGetUserById(userId: string | null | undefined) {
+  if (!userId) return null;
+  const db = readDb();
+  const user = db.users.find((u) => u.id === userId) ?? null;
+  if (!user) return null;
+  return { ...user, country_code: user.country_code || "EG" };
+}
+
+export function localSignIn(email: string, password: string) {
+  const db = readDb();
+  const user = db.users.find(
+    (u) => u.email.toLowerCase() === email.trim().toLowerCase()
+  );
+  if (!user || user.password !== password) {
+    throw new Error("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
+  }
+  return user;
+}
+
+export function localSignUp(
+  fullName: string,
+  email: string,
+  password: string,
+  countryCode = "EG"
+) {
+  const db = readDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+    throw new Error("هذا البريد الإلكتروني مسجل بالفعل. قم بتسجيل الدخول.");
+  }
+  const newUser: LocalUserRecord = {
+    id: crypto.randomUUID(),
+    email: normalizedEmail,
+    password,
+    full_name: fullName.trim() || "مستخدم رباعية",
+    country_code: (countryCode || "EG").trim().toUpperCase(),
+    avatar_url: null,
+    created_at: new Date().toISOString(),
+  };
+  db.users.push(newUser);
+  writeDb(db);
+  return newUser;
+}
+
+export function localUpsertGoogleUser(
+  email: string,
+  fullName: string,
+  avatarUrl: string | null = null
+) {
+  const db = readDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  let user = db.users.find((u) => u.email.toLowerCase() === normalizedEmail);
+  if (!user) {
+    user = {
+      id: crypto.randomUUID(),
+      email: normalizedEmail,
+      password: "google-oauth-user",
+      full_name: fullName.trim() || normalizedEmail.split("@")[0] || "مستخدم رباعية",
+      country_code: "EG",
+      avatar_url: avatarUrl,
+      created_at: new Date().toISOString(),
+    };
+    db.users.push(user);
+  } else {
+    if (fullName.trim() && !user.full_name) {
+      user.full_name = fullName.trim();
+    }
+    if (avatarUrl) {
+      user.avatar_url = avatarUrl;
+    }
+  }
+  writeDb(db);
+  return user;
+}
+
+export function localGoogleDemoSignIn() {
+  const db = readDb();
+  const demoEmail = "visitor.alex@gmail.com";
+  let user = db.users.find((u) => u.email === demoEmail);
+  if (!user) {
+    user = {
+      id: crypto.randomUUID(),
+      email: demoEmail,
+      password: "google-local-demo",
+      full_name: "زائر الإسكندرية (حساب جوجل تجريبي)",
+      country_code: "EG",
+      avatar_url: null,
+      created_at: new Date().toISOString(),
+    };
+    db.users.push(user);
+    writeDb(db);
+  }
+  return user;
+}
+
+export function localUpdateProfile(
+  userId: string,
+  fullName: string,
+  countryCode?: string
+) {
+  const db = readDb();
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) throw new Error("المستخدم غير موجود.");
+  user.full_name = fullName.trim();
+  if (countryCode) {
+    user.country_code = countryCode.trim().toUpperCase();
+  }
+  writeDb(db);
+  return user;
+}
+
+export interface ActiveGroupSummary {
+  id: string;
+  event_date: string;
+  prayer_time: PrayerTime;
+  mosque_name: string;
+  mosque_address: string | null;
+  max_members: number;
+  visibility: GroupVisibility;
+  role: "creator" | "member";
+  member_count: number;
+}
+
+export function localGetActiveGroups(
+  userId: string | null
+): ActiveGroupSummary[] {
+  if (!userId) return [];
+  const db = readDb();
+  const userMemberships = new Map(
+    db.members
+      .filter((m) => m.user_id === userId)
+      .map((m) => [m.group_id, m.role])
+  );
+
+  return db.groups
+    .filter(
+      (g) =>
+        userMemberships.has(g.id) && isGroupDateActive(g.event_date, g.status)
+    )
+    .sort((a, b) => a.event_date.localeCompare(b.event_date))
+    .slice(0, 3)
+    .map((g) => ({
+      id: g.id,
+      event_date: g.event_date,
+      prayer_time: g.prayer_time,
+      mosque_name: g.mosque_name,
+      mosque_address: g.mosque_address,
+      max_members: g.max_members,
+      visibility: g.visibility,
+      role: userMemberships.get(g.id) ?? "member",
+      member_count: db.members.filter((m) => m.group_id === g.id).length,
+    }));
+}
+
+export function localGetActiveGroupId(userId: string | null): string | null {
+  return localGetActiveGroups(userId)[0]?.id ?? null;
+}
+
+export function localGetNearbyGroups(
+  lat: number,
+  lng: number,
+  radiusKm: number
+): NearbyGroupItem[] {
+  const db = readDb();
+  const usersById = new Map(db.users.map((u) => [u.id, u]));
+
+  const results: NearbyGroupItem[] = [];
+  for (const g of db.groups) {
+    if (g.visibility !== "public" || !isGroupDateActive(g.event_date, g.status)) {
+      continue;
+    }
+    const memberCount = db.members.filter((m) => m.group_id === g.id).length;
+    if (memberCount >= g.max_members) continue;
+
+    const dist = haversineKm(lat, lng, g.mosque_lat, g.mosque_lng);
+    if (dist > Math.max(radiusKm, 1)) continue;
+
+    results.push({
+      id: g.id,
+      creator_id: g.creator_id,
+      creator_name: usersById.get(g.creator_id)?.full_name ?? "مستخدم رباعية",
+      event_date: g.event_date,
+      prayer_time: g.prayer_time,
+      mosque_name: g.mosque_name,
+      mosque_address: g.mosque_address,
+      mosque_lat: g.mosque_lat,
+      mosque_lng: g.mosque_lng,
+      max_members: g.max_members,
+      member_count: memberCount,
+      description: g.description,
+      distance_km: dist,
+      created_at: g.created_at,
+    });
+  }
+
+  return results.sort(
+    (a, b) => a.distance_km - b.distance_km || a.event_date.localeCompare(b.event_date)
+  );
+}
+
+export function localGetGroupDetail(groupId: string, viewerId: string | null) {
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) return null;
+
+  const isMember = Boolean(
+    viewerId && db.members.some((m) => m.group_id === groupId && m.user_id === viewerId)
+  );
+  const canView =
+    (group.visibility === "public" && isGroupDateActive(group.event_date, group.status)) ||
+    isMember ||
+    (viewerId !== null && group.creator_id === viewerId);
+
+  if (!canView) return null;
+
+  const usersById = new Map(db.users.map((u) => [u.id, u]));
+  const members: GroupMemberWithProfile[] = db.members
+    .filter((m) => m.group_id === groupId)
+    .map((m) => {
+      const u = viewerId ? usersById.get(m.user_id) : undefined;
+      return {
+        ...m,
+        profile: u
+          ? { id: u.id, full_name: u.full_name, avatar_url: u.avatar_url }
+          : null,
+      };
+    });
+
+  const comments: GroupCommentWithProfile[] = isMember
+    ? db.comments
+        .filter((c) => c.group_id === groupId)
+        .map((c) => {
+          const u = usersById.get(c.user_id);
+          return {
+            ...c,
+            profile: u
+              ? { id: u.id, full_name: u.full_name, avatar_url: u.avatar_url }
+              : null,
+          };
+        })
+    : [];
+
+  return { group, members, comments };
+}
+
+export function localCreateGroup(
+  userId: string,
+  input: {
+    event_date: string;
+    prayer_time: PrayerTime;
+    mosque_name: string;
+    mosque_address: string | null;
+    mosque_osm_id: string;
+    mosque_lat: number;
+    mosque_lng: number;
+    max_members: number;
+    visibility: GroupVisibility;
+    description: string | null;
+  }
+): RobaeyaGroup {
+  if (input.event_date < getCairoTodayISO()) {
+    throw new Error("يجب اختيار تاريخ اليوم أو تاريخ قادم.");
+  }
+
+  const activeGroups = localGetActiveGroups(userId);
+  if (activeGroups.some((g) => g.event_date === input.event_date)) {
+    throw new Error(
+      "لديك مجموعة نشطة بالفعل في نفس هذا اليوم. يمكنك اختيار يوم آخر."
+    );
+  }
+  if (activeGroups.length >= 3) {
+    throw new Error(
+      "وصلت للحد الأقصى وهو ٣ مجموعات نشطة في أيام مختلفة."
+    );
+  }
+  if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
+    throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
+  }
+  if (input.max_members < 2 || input.max_members > 5) {
+    throw new Error("عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.");
+  }
+
+  const db = readDb();
+  const existingCodes = new Set(
+    db.groups.map((g) => g.invite_code).filter(Boolean) as string[]
+  );
+  const now = new Date().toISOString();
+
+  const newGroup: RobaeyaGroup = {
+    id: crypto.randomUUID(),
+    creator_id: userId,
+    event_date: input.event_date,
+    prayer_time: input.prayer_time,
+    mosque_name: input.mosque_name.trim(),
+    mosque_address: input.mosque_address?.trim() || null,
+    mosque_osm_id: input.mosque_osm_id.trim(),
+    mosque_lat: input.mosque_lat,
+    mosque_lng: input.mosque_lng,
+    max_members: input.max_members,
+    visibility: input.visibility,
+    invite_code:
+      input.visibility === "private" ? generateInviteCode(existingCodes) : null,
+    description: input.description?.trim() || null,
+    status: "active",
+    created_at: now,
+  };
+
+  db.groups.push(newGroup);
+  db.members.push({
+    group_id: newGroup.id,
+    user_id: userId,
+    role: "creator",
+    joined_at: now,
+  });
+  writeDb(db);
+  return newGroup;
+}
+
+export function localJoinGroup(
+  userId: string,
+  opts: { groupId?: string | null; inviteCode?: string | null }
+): string {
+  const db = readDb();
+  let target: RobaeyaGroup | undefined;
+
+  if (opts.inviteCode?.trim()) {
+    const code = opts.inviteCode.trim().toUpperCase();
+    target = db.groups.find((g) => g.invite_code?.toUpperCase() === code);
+    if (!target) {
+      throw new Error("كود الدعوة غير صحيح. تأكد من الكود وحاول مرة أخرى.");
+    }
+  } else if (opts.groupId) {
+    target = db.groups.find((g) => g.id === opts.groupId);
+    if (!target) throw new Error("المجموعة غير موجودة.");
+    if (target.visibility === "private") {
+      throw new Error("هذه المجموعة مقفولة ولا يمكن الانضمام إليها إلا بكود الدعوة.");
+    }
+  } else {
+    throw new Error("يجب تحديد المجموعة أو إدخال كود الدعوة.");
+  }
+
+  if (db.members.some((m) => m.group_id === target.id && m.user_id === userId)) {
+    return target.id;
+  }
+
+  if (!isGroupDateActive(target.event_date, target.status)) {
+    throw new Error("هذه المجموعة منتهية أو تم إلغاؤها.");
+  }
+
+  const activeGroups = localGetActiveGroups(userId);
+  if (activeGroups.some((g) => g.event_date === target.event_date)) {
+    throw new Error(
+      "أنت بالفعل عضو في مجموعة نشطة أخرى في نفس اليوم. يمكنك الانضمام لمجموعة في يوم مختلف."
+    );
+  }
+  if (activeGroups.length >= 3) {
+    throw new Error(
+      "وصلت للحد الأقصى وهو ٣ مجموعات نشطة في أيام مختلفة."
+    );
+  }
+
+  const count = db.members.filter((m) => m.group_id === target.id).length;
+  if (count >= target.max_members) {
+    throw new Error("اكتمل عدد أفراد هذه المجموعة.");
+  }
+
+  db.members.push({
+    group_id: target.id,
+    user_id: userId,
+    role: "member",
+    joined_at: new Date().toISOString(),
+  });
+  writeDb(db);
+  return target.id;
+}
+
+export function localUpdateGroup(
+  userId: string,
+  groupId: string,
+  input: {
+    prayer_time: PrayerTime;
+    max_members: number;
+    visibility: GroupVisibility;
+    description: string | null;
+  }
+): RobaeyaGroup {
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) throw new Error("المجموعة غير موجودة.");
+  if (group.creator_id !== userId) {
+    throw new Error("منشئ المجموعة فقط يمكنه تعديل بياناتها.");
+  }
+  if (!isGroupDateActive(group.event_date, group.status)) {
+    throw new Error("لا يمكن تعديل مجموعة منتهية أو ملغاة.");
+  }
+  if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
+    throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
+  }
+
+  const currentCount = db.members.filter((m) => m.group_id === groupId).length;
+  const minAllowed = Math.max(2, currentCount);
+  if (input.max_members < minAllowed || input.max_members > 5) {
+    throw new Error(
+      `الحد الأقصى للأفراد يجب أن يكون بين ${minAllowed} و ٥ أفراد.`
+    );
+  }
+
+  const changes: string[] = [];
+  if (group.prayer_time !== input.prayer_time) {
+    changes.push(`ميعاد الصلاة (${formatPrayerTime(input.prayer_time)})`);
+  }
+  if (group.max_members !== input.max_members) {
+    changes.push(`الحد الأقصى (${input.max_members} أفراد)`);
+  }
+  if (group.visibility !== input.visibility) {
+    changes.push(
+      `الخصوصية (${input.visibility === "private" ? "مقفولة" : "مفتوحة"})`
+    );
+  }
+  const nextDesc = input.description?.trim() || null;
+  if ((group.description ?? null) !== nextDesc) {
+    changes.push("خطة باقي الرباعية");
+  }
+
+  group.prayer_time = input.prayer_time;
+  group.max_members = input.max_members;
+  group.visibility = input.visibility;
+  group.description = nextDesc;
+
+  if (input.visibility === "public") {
+    group.invite_code = null;
+  } else if (!group.invite_code) {
+    const existingCodes = new Set(
+      db.groups.map((g) => g.invite_code).filter(Boolean) as string[]
+    );
+    group.invite_code = generateInviteCode(existingCodes);
+  }
+
+  // Notify all other members in the group
+  db.notifications = db.notifications ?? [];
+  const otherMembers = db.members.filter(
+    (m) => m.group_id === groupId && m.user_id !== userId
+  );
+  const summary =
+    changes.length > 0
+      ? `تم تعديل: ${changes.join("، ")}.`
+      : "قام منشئ المجموعة بتحديث بيانات المجموعة.";
+  const now = new Date().toISOString();
+
+  for (const member of otherMembers) {
+    db.notifications.push({
+      id: crypto.randomUUID(),
+      user_id: member.user_id,
+      group_id: groupId,
+      title: `تحديث في مجموعة ${group.mosque_name}`,
+      body: summary,
+      is_read: false,
+      created_at: now,
+    });
+  }
+
+  writeDb(db);
+  return group;
+}
+
+export function localLeaveOrCancelGroup(userId: string, groupId: string) {
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) throw new Error("المجموعة غير موجودة.");
+
+  if (group.creator_id === userId) {
+    if (group.status !== "active") {
+      return "cancelled";
+    }
+    group.status = "cancelled";
+    db.notifications = db.notifications ?? [];
+    const now = new Date().toISOString();
+    const otherMembers = db.members.filter(
+      (m) => m.group_id === groupId && m.user_id !== userId
+    );
+    for (const member of otherMembers) {
+      db.notifications.push({
+        id: crypto.randomUUID(),
+        user_id: member.user_id,
+        group_id: groupId,
+        title: `تم إلغاء مجموعة ${group.mosque_name}`,
+        body: "قام منشئ المجموعة بإلغائها. يمكنك الآن الانضمام لمجموعة أخرى أو إنشاء مجموعة جديدة.",
+        is_read: false,
+        created_at: now,
+      });
+    }
+    writeDb(db);
+    return "cancelled";
+  } else {
+    db.members = db.members.filter(
+      (m) => !(m.group_id === groupId && m.user_id === userId)
+    );
+    writeDb(db);
+    return "left";
+  }
+}
+
+export function localGetNotifications(userId: string): AppNotification[] {
+  const db = readDb();
+  return (db.notifications ?? [])
+    .filter((n) => n.user_id === userId)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 50);
+}
+
+export function localMarkNotificationsRead(
+  userId: string,
+  notificationId?: string
+) {
+  const db = readDb();
+  db.notifications = db.notifications ?? [];
+  for (const n of db.notifications) {
+    if (n.user_id !== userId) continue;
+    if (!notificationId || n.id === notificationId) {
+      n.is_read = true;
+    }
+  }
+  writeDb(db);
+}
+
+export function localAddComment(userId: string, groupId: string, body: string) {
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group || !isGroupDateActive(group.event_date, group.status)) {
+    throw new Error("لا يمكن إضافة تعليق لمجموعة غير نشطة.");
+  }
+  const isMember = db.members.some(
+    (m) => m.group_id === groupId && m.user_id === userId
+  );
+  if (!isMember) throw new Error("التعليقات متاحة لأعضاء المجموعة فقط.");
+
+  const comment: LocalCommentRecord = {
+    id: crypto.randomUUID(),
+    group_id: groupId,
+    user_id: userId,
+    body: body.trim(),
+    created_at: new Date().toISOString(),
+  };
+  db.comments.push(comment);
+  writeDb(db);
+  return comment;
+}
+
+export function localDeleteComment(userId: string, commentId: string) {
+  const db = readDb();
+  const comment = db.comments.find((c) => c.id === commentId);
+  if (!comment) return;
+  const group = db.groups.find((g) => g.id === comment.group_id);
+  if (comment.user_id !== userId && group?.creator_id !== userId) {
+    throw new Error("لا تملك صلاحية حذف هذا التعليق.");
+  }
+  db.comments = db.comments.filter((c) => c.id !== commentId);
+  writeDb(db);
+}

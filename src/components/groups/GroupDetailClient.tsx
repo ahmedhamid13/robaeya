@@ -1,0 +1,976 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Calendar,
+  Check,
+  Clock,
+  Copy,
+  Crown,
+  Globe,
+  Loader2,
+  Lock,
+  LogOut,
+  MapPin,
+  Pencil,
+  Share2,
+  UserPlus,
+  Users,
+  X,
+  XCircle,
+} from "lucide-react";
+import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { createClient } from "@/lib/supabase/client";
+import { GroupComments } from "@/components/groups/GroupComments";
+import { MosqueLocationMap } from "@/components/map/MosqueLocationMap";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
+import type {
+  GroupCommentWithProfile,
+  GroupMemberWithProfile,
+  GroupVisibility,
+  PrayerTime,
+  RobaeyaGroup,
+} from "@/types/database";
+import {
+  formatArabicDate,
+  formatPrayerTime,
+  isGroupDateActive,
+  translateError,
+} from "@/lib/format";
+
+interface GroupDetailClientProps {
+  group: RobaeyaGroup;
+  members: GroupMemberWithProfile[];
+  initialComments: GroupCommentWithProfile[];
+  currentUserId: string | null;
+  currentUserName: string;
+  userActiveGroups: { id: string; event_date: string }[];
+}
+
+const ROBAYA_CHECKLIST = [
+  "الصيام بنية صالحة",
+  "اتباع الجنازة في المسجد المحدد",
+  "إطعام مسكين في نفس اليوم",
+  "عيادة مريض والدعاء له",
+];
+
+export function GroupDetailClient({
+  group,
+  members,
+  initialComments,
+  currentUserId,
+  currentUserName,
+  userActiveGroups,
+}: GroupDetailClientProps) {
+  const router = useRouter();
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmJoinOpen, setConfirmJoinOpen] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [confirmSaveEditOpen, setConfirmSaveEditOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editPrayer, setEditPrayer] = useState<PrayerTime>(group.prayer_time);
+  const [editMaxMembers, setEditMaxMembers] = useState(group.max_members);
+  const [editVisibility, setEditVisibility] = useState<GroupVisibility>(
+    group.visibility
+  );
+  const [editDescription, setEditDescription] = useState(
+    group.description ?? ""
+  );
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [checkedDeeds, setCheckedDeeds] = useState<number[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(`robaeya_deeds_${group.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as number[];
+        if (Array.isArray(parsed)) {
+          const timer = setTimeout(() => setCheckedDeeds(parsed), 0);
+          return () => clearTimeout(timer);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [group.id]);
+
+  const toggleDeed = (idx: number) => {
+    setCheckedDeeds((prev) => {
+      const next = prev.includes(idx)
+        ? prev.filter((i) => i !== idx)
+        : [...prev, idx];
+      try {
+        window.localStorage.setItem(
+          `robaeya_deeds_${group.id}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const minEditableMembers = Math.max(2, members.length);
+
+  const handleOpenEdit = () => {
+    setEditPrayer(group.prayer_time);
+    setEditMaxMembers(Math.max(group.max_members, minEditableMembers));
+    setEditVisibility(group.visibility);
+    setEditDescription(group.description ?? "");
+    setEditError(null);
+    setEditOpen(true);
+  };
+
+  const handleRequestSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setEditError(null);
+    setConfirmSaveEditOpen(true);
+  };
+
+  const handleConfirmSaveEdit = async () => {
+    setEditError(null);
+    setEditSaving(true);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/groups/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "updateGroup",
+            groupId: group.id,
+            prayer_time: editPrayer,
+            max_members: editMaxMembers,
+            visibility: editVisibility,
+            description: editDescription.trim() || null,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setEditError(data.error ?? "تعذر حفظ التعديلات.");
+          setConfirmSaveEditOpen(false);
+          return;
+        }
+        setConfirmSaveEditOpen(false);
+        setEditOpen(false);
+        router.refresh();
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.rpc("update_robaeya_group", {
+        p_group_id: group.id,
+        p_prayer_time: editPrayer,
+        p_max_members: editMaxMembers,
+        p_visibility: editVisibility,
+        p_description: editDescription.trim() || null,
+      });
+      if (error) {
+        setEditError(translateError(error.message));
+        setConfirmSaveEditOpen(false);
+        return;
+      }
+      setConfirmSaveEditOpen(false);
+      setEditOpen(false);
+      router.refresh();
+    } catch {
+      setEditError("تعذر حفظ التعديلات. تحقق من اتصالك بالإنترنت.");
+      setConfirmSaveEditOpen(false);
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const isActive = isGroupDateActive(group.event_date, group.status);
+  const isMember = Boolean(
+    currentUserId && members.some((m) => m.user_id === currentUserId)
+  );
+  const isCreator = Boolean(currentUserId && group.creator_id === currentUserId);
+  const isFull = members.length >= group.max_members;
+  const sameDayOtherGroup = userActiveGroups.find(
+    (g) => g.event_date === group.event_date && g.id !== group.id
+  );
+  const reachedMaxThree = !isMember && userActiveGroups.length >= 3;
+  const blockedFromJoining = Boolean(sameDayOtherGroup) || reachedMaxThree;
+
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${group.mosque_lat},${group.mosque_lng}`;
+
+  const handleJoinClick = () => {
+    if (!currentUserId) {
+      router.push(`/login?next=${encodeURIComponent(`/groups/${group.id}`)}`);
+      return;
+    }
+    setActionError(null);
+    setConfirmJoinOpen(true);
+  };
+
+  const handleConfirmJoin = async () => {
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/groups/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "join",
+            groupId: group.id,
+            inviteCode: null,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setActionError(data.error ?? "تعذر الانضمام إلى المجموعة.");
+          setConfirmJoinOpen(false);
+          return;
+        }
+        setConfirmJoinOpen(false);
+        router.refresh();
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.rpc("join_robaeya_group", {
+        p_group_id: group.id,
+        p_invite_code: null,
+      });
+      if (error) {
+        setActionError(translateError(error.message));
+        setConfirmJoinOpen(false);
+        return;
+      }
+      setConfirmJoinOpen(false);
+      router.refresh();
+    } catch {
+      setActionError("تعذر الانضمام إلى المجموعة. تحقق من اتصالك بالإنترنت.");
+      setConfirmJoinOpen(false);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleLeaveOrCancel = async () => {
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/groups/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "leaveOrCancel",
+            groupId: group.id,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setActionError(data.error ?? "تعذر تنفيذ العملية.");
+          setConfirmLeaveOpen(false);
+          return;
+        }
+        router.push("/groups");
+        router.refresh();
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.rpc("leave_or_cancel_group", {
+        p_group_id: group.id,
+      });
+      if (error) {
+        setActionError(translateError(error.message));
+        setConfirmLeaveOpen(false);
+        return;
+      }
+      router.push("/groups");
+      router.refresh();
+    } catch {
+      setActionError("تعذر تنفيذ العملية. تحقق من اتصالك بالإنترنت.");
+      setConfirmLeaveOpen(false);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const copyTextSafe = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCopyInvite = async () => {
+    if (!group.invite_code) return;
+    const ok = await copyTextSafe(group.invite_code);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleShareInvite = async () => {
+    if (!group.invite_code) return;
+    const shareUrl = `${window.location.origin}/join?code=${group.invite_code}`;
+    const text = `دعوة للانضمام لمجموعة رباعية في ${group.mosque_name} (${formatArabicDate(
+      group.event_date
+    )} - ${formatPrayerTime(group.prayer_time)}). كود الدعوة: ${group.invite_code}`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "دعوة مجموعة رباعية", text, url: shareUrl });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return; // User cancelled share sheet
+        }
+      }
+    }
+    const ok = await copyTextSafe(`${text}\n${shareUrl}`);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Main Details Column */}
+      <div className="space-y-5 lg:col-span-7">
+        {/* Header Card */}
+        <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+                isActive
+                  ? "bg-emerald-100 text-emerald-900"
+                  : group.status === "cancelled"
+                    ? "bg-red-100 text-red-800"
+                    : "bg-stone-200 text-stone-700"
+              }`}
+            >
+              {isActive
+                ? "مجموعة نشطة"
+                : group.status === "cancelled"
+                  ? "ملغاة"
+                  : "منتهية"}
+            </span>
+
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
+              <Clock className="h-3.5 w-3.5" />
+              <span>{formatPrayerTime(group.prayer_time)}</span>
+            </span>
+
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">
+              {group.visibility === "private" ? (
+                <>
+                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  <span>مقفولة</span>
+                </>
+              ) : (
+                <>
+                  <Globe className="h-3.5 w-3.5 text-emerald-700" />
+                  <span>مفتوحة</span>
+                </>
+              )}
+            </span>
+          </div>
+
+          <h1 className="text-xl font-extrabold text-emerald-950 sm:text-2xl">
+            {group.mosque_name}
+          </h1>
+          {group.mosque_address && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-stone-500 sm:text-sm">
+              <MapPin className="h-4 w-4 shrink-0 text-emerald-700" />
+              <span>{group.mosque_address}</span>
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-stone-700">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-stone-50 px-3 py-2 text-xs font-bold">
+              <Calendar className="h-4 w-4 text-emerald-700" />
+              <span>{formatArabicDate(group.event_date)}</span>
+            </span>
+          </div>
+
+          {/* Free interactive mosque location preview ($0 cost) */}
+          <MosqueLocationMap
+            mosqueName={group.mosque_name}
+            lat={group.mosque_lat}
+            lng={group.mosque_lng}
+            googleMapsUrl={googleMapsUrl}
+          />
+
+          {group.description && (
+            <div className="mt-5 rounded-2xl border border-stone-100 bg-[#faf8f5] p-4">
+              <p className="mb-1 text-xs font-bold text-emerald-900">
+                خطة باقي أعمال الرباعية
+              </p>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-stone-700">
+                {group.description}
+              </p>
+            </div>
+          )}
+
+          {/* Private Invite Code Box (visible to members) */}
+          {group.visibility === "private" && group.invite_code && isMember && (
+            <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4">
+              <p className="text-xs font-bold text-amber-900">
+                كود دعوة المجموعة المقفولة
+              </p>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span
+                  dir="ltr"
+                  className="rounded-xl bg-white px-4 py-2 font-mono text-lg font-extrabold tracking-widest text-amber-900 ring-1 ring-amber-200"
+                >
+                  {group.invite_code}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-stone-800 ring-1 ring-stone-200 transition hover:bg-stone-50"
+                  >
+                    {copied ? (
+                      <Check className="h-4 w-4 text-emerald-700" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    <span>{copied ? "تم النسخ" : "نسخ الكود"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareInvite}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    <span>مشاركة الرابط</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          {actionError && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+              {actionError}
+            </div>
+          )}
+
+          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+            {isActive && !isMember && !isFull && !blockedFromJoining && (
+              <button
+                type="button"
+                onClick={handleJoinClick}
+                disabled={actionLoading}
+                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:opacity-60"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>انضم إلى المجموعة</span>
+              </button>
+            )}
+
+            {isActive && !isMember && sameDayOtherGroup && (
+              <div className="flex flex-1 flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  أنت بالفعل عضو في مجموعة نشطة أخرى في نفس هذا اليوم.
+                </span>
+                <Link
+                  href={`/groups/${sameDayOtherGroup.id}`}
+                  className="font-bold text-emerald-800 underline"
+                >
+                  عرض مجموعة هذا اليوم
+                </Link>
+              </div>
+            )}
+
+            {isActive && !isMember && !sameDayOtherGroup && reachedMaxThree && (
+              <div className="flex flex-1 flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  وصلت للحد الأقصى (٣ مجموعات نشطة في أيام مختلفة).
+                </span>
+                <Link
+                  href="/my-group"
+                  className="font-bold text-emerald-800 underline"
+                >
+                  عرض مجموعاتي
+                </Link>
+              </div>
+            )}
+
+            {isActive && !isMember && isFull && (
+              <div className="flex-1 rounded-xl bg-stone-100 px-4 py-3 text-center text-xs font-bold text-stone-600">
+                اكتمل عدد أفراد هذه المجموعة ({group.max_members} / {group.max_members})
+              </div>
+            )}
+
+            {isActive && isCreator && (
+              <button
+                type="button"
+                onClick={handleOpenEdit}
+                disabled={actionLoading}
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
+              >
+                <Pencil className="h-4 w-4" />
+                <span>تعديل بيانات المجموعة</span>
+              </button>
+            )}
+
+            {isActive && isMember && (
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveOpen(true)}
+                disabled={actionLoading}
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-60"
+              >
+                {isCreator ? (
+                  <XCircle className="h-4 w-4" />
+                ) : (
+                  <LogOut className="h-4 w-4" />
+                )}
+                <span>{isCreator ? "إلغاء المجموعة" : "مغادرة المجموعة"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Members Card */}
+        <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-6">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-emerald-700" />
+              <h2 className="text-base font-extrabold text-emerald-950">
+                أعضاء المجموعة ({members.length} / {group.max_members})
+              </h2>
+            </div>
+          </div>
+
+          {currentUserId ? (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {members.map((member) => {
+                const name = member.profile?.full_name ?? "عضو رباعية";
+                return (
+                  <div
+                    key={member.user_id}
+                    className="flex items-center justify-between rounded-2xl border border-stone-100 bg-stone-50/80 px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-sm font-extrabold text-emerald-900">
+                        {name.slice(0, 1)}
+                      </div>
+                      <span className="text-sm font-bold text-stone-800">
+                        {name}
+                      </span>
+                    </div>
+                    {member.role === "creator" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                        <Crown className="h-3 w-3" />
+                        <span>المنشئ</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-dashed border-stone-200 bg-stone-50/70 p-4 text-center sm:flex-row sm:text-right">
+              <div className="flex items-center gap-2.5 text-xs text-stone-600">
+                <Lock className="h-4 w-4 shrink-0 text-stone-400" />
+                <span>
+                  أسماء أعضاء المجموعة محفوظة للخصوصية — سجّل الدخول لعرض الأسماء والانضمام.
+                </span>
+              </div>
+              <Link
+                href={`/login?next=${encodeURIComponent(`/groups/${group.id}`)}`}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-900"
+              >
+                تسجيل الدخول
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {/* Interactive 4 Deeds Tracker Card */}
+        <div className="rounded-3xl border border-emerald-900/10 bg-emerald-950 p-5 text-white shadow-xs sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-amber-300">
+                متابعة أعمال الرباعية الأربعة
+              </h2>
+              <p className="mt-0.5 text-[11px] text-emerald-200/80">
+                اضغط على كل عمل عند إتمامه لمتابعة تقدمك اليوم
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-amber-300">
+              {checkedDeeds.length} / 4
+            </span>
+          </div>
+
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-amber-400 transition-all duration-300"
+              style={{ width: `${(checkedDeeds.length / 4) * 100}%` }}
+            />
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {ROBAYA_CHECKLIST.map((item, idx) => {
+              const done = checkedDeeds.includes(idx);
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => toggleDeed(idx)}
+                  className={`flex min-h-[46px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-right text-xs font-semibold transition active:scale-[0.98] ${
+                    done
+                      ? "bg-emerald-800/90 text-white ring-1 ring-amber-400/60"
+                      : "bg-white/10 text-emerald-50 hover:bg-white/15"
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold transition ${
+                      done
+                        ? "bg-amber-400 text-emerald-950"
+                        : "bg-white/20 text-white"
+                    }`}
+                  >
+                    {done ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                  </span>
+                  <span className={done ? "line-through opacity-85" : ""}>
+                    {item}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {checkedDeeds.length === 4 && (
+            <div className="mt-3.5 rounded-xl bg-amber-400/20 px-3.5 py-2.5 text-center text-xs font-extrabold text-amber-200 ring-1 ring-amber-400/40">
+              تقبّل الله منكم! أتممت أعمال الرباعية الأربعة بحمد الله.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Coordination Comments Column */}
+      <div className="lg:col-span-5">
+        {isMember && currentUserId ? (
+          <GroupComments
+            groupId={group.id}
+            currentUserId={currentUserId}
+            currentUserName={currentUserName}
+            isCreator={isCreator}
+            isActive={isActive}
+            initialComments={initialComments}
+          />
+        ) : (
+          <div className="rounded-3xl border border-stone-200/90 bg-white p-6 text-center shadow-xs">
+            <Lock className="mx-auto h-8 w-8 text-stone-400" />
+            <h2 className="mt-3 text-base font-extrabold text-stone-800">
+              تعليقات التنسيق للأعضاء فقط
+            </h2>
+            <p className="mt-1 text-xs leading-6 text-stone-500">
+              انضم إلى المجموعة لتتمكن من رؤية تعليقات التنسيق والمشاركة في الترتيب مع باقي الأعضاء.
+            </p>
+          </div>
+        )}
+      </div>
+      {/* Edit Group Modal (Mosque is locked / read-only) */}
+      {editOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+        >
+          <form
+            onSubmit={handleRequestSaveEdit}
+            className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-emerald-950">
+                <Pencil className="h-5 w-5 text-emerald-700" />
+                <h3 className="text-base font-extrabold">تعديل بيانات المجموعة</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditOpen(false)}
+                disabled={editSaving}
+                aria-label="إغلاق"
+                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Locked Mosque & Date Display */}
+            <div className="space-y-1.5 rounded-2xl border border-stone-200 bg-stone-100/80 p-3.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500">
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                <span>المسجد وتاريخ اليوم (لا يمكن تعديلهما بعد الإنشاء)</span>
+              </div>
+              <p className="truncate text-sm font-extrabold text-stone-800">
+                {group.mosque_name}
+              </p>
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
+                <Calendar className="h-3.5 w-3.5 text-emerald-700" />
+                <span>{formatArabicDate(group.event_date)}</span>
+              </p>
+            </div>
+
+            {/* Prayer time */}
+            <div>
+              <span className="mb-1 block text-xs font-bold text-stone-700">
+                ميعاد صلاة الجنازة
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { value: "dhuhr", label: "☀️ صلاة الظهر" },
+                    { value: "asr", label: "🌇 صلاة العصر" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setEditPrayer(opt.value)}
+                    className={`min-h-[44px] rounded-xl border text-xs font-bold transition ${
+                      editPrayer === opt.value
+                        ? "border-emerald-800 bg-emerald-800 text-white"
+                        : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Max members */}
+            <div>
+              <span className="mb-1 block text-xs font-bold text-stone-700">
+                الحد الأقصى للأفراد (العدد الحالي: {members.length})
+              </span>
+              <div className="grid grid-cols-4 gap-2">
+                {[2, 3, 4, 5].map((num) => {
+                  const disabled = num < minEditableMembers;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setEditMaxMembers(num)}
+                      className={`min-h-[42px] rounded-xl border text-sm font-extrabold transition ${
+                        editMaxMembers === num
+                          ? "border-emerald-800 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/20"
+                          : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                      } disabled:cursor-not-allowed disabled:opacity-35`}
+                    >
+                      {num}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Visibility */}
+            <div>
+              <span className="mb-1 block text-xs font-bold text-stone-700">
+                نوع المجموعة
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditVisibility("public")}
+                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                    editVisibility === "public"
+                      ? "border-emerald-800 bg-emerald-50 text-emerald-950"
+                      : "border-stone-200 bg-white text-stone-600"
+                  }`}
+                >
+                  <Globe className="h-4 w-4 text-emerald-700" />
+                  <span>مفتوحة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditVisibility("private")}
+                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                    editVisibility === "private"
+                      ? "border-amber-600 bg-amber-50 text-amber-950"
+                      : "border-stone-200 bg-white text-stone-600"
+                  }`}
+                >
+                  <Lock className="h-4 w-4 text-amber-600" />
+                  <span>مقفولة بكود</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Description */}
+            <div>
+              <label
+                htmlFor="editDesc"
+                className="mb-1 block text-xs font-bold text-stone-700"
+              >
+                خطة باقي الرباعية
+              </label>
+              <textarea
+                id="editDesc"
+                rows={3}
+                maxLength={1000}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                className="w-full rounded-xl border border-stone-300 bg-white p-3 text-sm leading-6 text-stone-900 outline-none focus:border-emerald-700"
+              />
+            </div>
+
+            {editError && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {editError}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-emerald-900 disabled:opacity-60"
+              >
+                {editSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>حفظ التعديلات</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditOpen(false)}
+                disabled={editSaving}
+                className="flex min-h-[46px] items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
+              >
+                إلغاء
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirm Join Group Modal */}
+      <ConfirmModal
+        open={confirmJoinOpen}
+        title="تأكيد الانضمام للمجموعة"
+        description={
+          <div className="space-y-2">
+            <p>
+              هل تريد الانضمام إلى مجموعة{" "}
+              <strong className="text-emerald-950">{group.mosque_name}</strong>{" "}
+              يوم{" "}
+              <strong className="text-emerald-950">
+                {formatArabicDate(group.event_date)}
+              </strong>{" "}
+              ({formatPrayerTime(group.prayer_time)})؟
+            </p>
+            <p className="text-xs text-stone-500">
+              ملاحظة: يمكنك الانضمام لمجموعة واحدة فقط في كل يوم (بحد أقصى ٣ مجموعات نشطة في أيام مختلفة).
+            </p>
+          </div>
+        }
+        confirmLabel="نعم، تأكيد الانضمام"
+        loading={actionLoading}
+        onConfirm={handleConfirmJoin}
+        onCancel={() => setConfirmJoinOpen(false)}
+      />
+
+      {/* Confirm Save Group Edit Modal */}
+      <ConfirmModal
+        open={confirmSaveEditOpen}
+        title="تأكيد حفظ التعديلات"
+        description="سيتم تحديث بيانات المجموعة وإرسال إشعار بالتعديل إلى باقي أفراد المجموعة. هل تريد المتابعة؟"
+        confirmLabel="نعم، حفظ التعديلات"
+        loading={editSaving}
+        onConfirm={handleConfirmSaveEdit}
+        onCancel={() => setConfirmSaveEditOpen(false)}
+      />
+
+      {/* Confirm Cancel / Leave Modal */}
+      {confirmLeaveOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+        >
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-red-700">
+                {isCreator ? (
+                  <XCircle className="h-5 w-5" />
+                ) : (
+                  <LogOut className="h-5 w-5" />
+                )}
+                <h3 className="text-base font-extrabold">
+                  {isCreator ? "تأكيد إلغاء المجموعة" : "تأكيد مغادرة المجموعة"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveOpen(false)}
+                disabled={actionLoading}
+                aria-label="إغلاق"
+                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-sm leading-6 text-stone-600">
+              {isCreator
+                ? `هل أنت متأكد من إلغاء مجموعة «${group.mosque_name}» بالكامل؟ سيتم إغلاق المجموعة وتحرير جميع الأعضاء ليتمكنوا من الانضمام لمجموعات أخرى.`
+                : `هل أنت متأكد من مغادرة مجموعة «${group.mosque_name}»؟`}
+            </p>
+
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                onClick={handleLeaveOrCancel}
+                disabled={actionLoading}
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-red-700 disabled:opacity-60"
+              >
+                {actionLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>
+                  {isCreator ? "نعم، إلغاء المجموعة" : "نعم، مغادرة المجموعة"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveOpen(false)}
+                disabled={actionLoading}
+                className="flex min-h-[48px] items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
+              >
+                تراجع
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

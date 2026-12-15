@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "رباعية — مجموعات الأعمال الصالحة",
+  "short_name": "رباعية",
+  "description": "كوّن أو انضم لمجموعة صغيرة (حتى ٥ أفراد) للتعاون على إتمام خصال الحديث الأربعة في يوم واحد: الصيام، اتباع جنازة، إطعام مسكين، وعيادة مريض.",
+  "start_url": "/",
+  "scope": "/",
+  "dir": "rtl",
+  "lang": "ar",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf8f5",
+  "theme_color": "#065f46",
+  "categories": ["lifestyle", "social"],
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

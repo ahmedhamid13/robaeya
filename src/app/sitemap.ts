@@ -1,0 +1,57 @@
+import type { MetadataRoute } from "next";
+import { createClient } from "@supabase/supabase-js";
+import { getSiteUrl } from "@/lib/site-url";
+import { getCairoTodayISO } from "@/lib/format";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const siteUrl = getSiteUrl();
+  const now = new Date();
+
+  const entries: MetadataRoute.Sitemap = [
+    {
+      url: `${siteUrl}/`,
+      lastModified: now,
+      changeFrequency: "daily",
+      priority: 1.0,
+    },
+    {
+      url: `${siteUrl}/groups`,
+      lastModified: now,
+      changeFrequency: "hourly",
+      priority: 0.9,
+    },
+  ];
+
+  // Include active public groups from Supabase in the sitemap so Google indexes upcoming groups
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (supabaseUrl && supabaseAnonKey) {
+    try {
+      const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data } = await supabase
+        .from("groups")
+        .select("id, created_at")
+        .eq("visibility", "public")
+        .eq("status", "active")
+        .gte("event_date", getCairoTodayISO())
+        .order("event_date", { ascending: true })
+        .limit(100);
+
+      for (const g of data ?? []) {
+        entries.push({
+          url: `${siteUrl}/groups/${g.id as string}`,
+          lastModified: g.created_at ? new Date(g.created_at as string) : now,
+          changeFrequency: "daily",
+          priority: 0.7,
+        });
+      }
+    } catch {
+      // Sitemap still serves static core routes if DB is unreachable at build time
+    }
+  }
+
+  return entries;
+}
