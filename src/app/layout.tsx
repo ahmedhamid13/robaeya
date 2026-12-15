@@ -22,15 +22,16 @@ const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  applicationName: "رباعية",
+  applicationName: "رُبَاعِيَّة",
   title: {
-    default: "رباعية",
-    template: "%s | رباعية",
+    default: "رُبَاعِيَّة",
+    template: "%s | رُبَاعِيَّة",
   },
   description:
     "تطبيق رباعية لتكوين مجموعات صغيرة (حتى ٥ أفراد) للتعاون على إتمام خصال حديث أبي بكر الأربعة في يوم واحد: الصيام، اتباع جنازة، إطعام مسكين، وعيادة مريض.",
   keywords: [
     "رباعية",
+    "رُبَاعِيَّة",
     "تطبيق رباعية",
     "مجموعات رباعية",
     "حديث أبي بكر الصديق",
@@ -60,8 +61,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "ar_EG",
     url: SITE_URL,
-    siteName: "رباعية",
-    title: "رباعية — مجموعات الأعمال الصالحة",
+    siteName: "رُبَاعِيَّة",
+    title: "رُبَاعِيَّة — مجموعات الأعمال الصالحة",
     description:
       "تعاون مع مجموعة صغيرة (حتى ٥ أفراد) لإتمام الصيام واتباع جنازة وإطعام مسكين وعيادة مريض في يوم واحد.",
     images: [{ url: "/icons/icon-512x512.png", width: 512, height: 512, alt: "شعار تطبيق رباعية" }],
@@ -76,7 +77,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "رباعية",
+    title: "رُبَاعِيَّة",
   },
   icons: {
     icon: "/icons/icon-192x192.png",

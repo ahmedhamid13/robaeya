@@ -45,7 +45,7 @@ export function RobaeyaLogo({
                   : "text-base"
             }`}
           >
-            رباعية
+            رُبَاعِيَّة
           </span>
           {subtitle && (
             <span className="text-[11px] font-medium text-stone-500">

@@ -115,7 +115,7 @@ export default async function HomePage() {
           </span>
 
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-emerald-950 sm:text-4xl md:text-5xl">
-            تطبيق <span className="text-emerald-800">رباعية</span>
+            تطبيق <span className="font-serif text-emerald-800">رُبَاعِيَّة</span>
           </h1>
 
           {/* Hadith Card */}
