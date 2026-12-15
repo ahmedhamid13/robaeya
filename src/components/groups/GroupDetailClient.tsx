@@ -143,6 +143,7 @@ export function GroupDetailClient({
   }, [group.id]);
 
   const toggleDeed = (idx: number) => {
+    if (!isMember || !currentUserId || !isActive) return;
     setCheckedDeeds((prev) => {
       const next = prev.includes(idx)
         ? prev.filter((i) => i !== idx)
@@ -1032,7 +1033,8 @@ export function GroupDetailClient({
         </div>
         )}
 
-        {/* Interactive 4 Deeds Tracker Card */}
+        {/* Interactive 4 Deeds Tracker Card (Members only — hidden for guests & non-members) */}
+        {isMember && currentUserId && (
         <div className="rounded-3xl border border-emerald-900/10 bg-emerald-950 p-5 text-white shadow-xs sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -1062,8 +1064,9 @@ export function GroupDetailClient({
                 <button
                   key={item}
                   type="button"
+                  disabled={!isActive}
                   onClick={() => toggleDeed(idx)}
-                  className={`flex min-h-[46px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-right text-xs font-semibold transition active:scale-[0.98] ${
+                  className={`flex min-h-[46px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-right text-xs font-semibold transition active:scale-[0.98] disabled:cursor-default disabled:opacity-80 ${
                     done
                       ? "bg-emerald-800/90 text-white ring-1 ring-amber-400/60"
                       : "bg-white/10 text-emerald-50 hover:bg-white/15"
@@ -1092,6 +1095,7 @@ export function GroupDetailClient({
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Coordination Comments Column (Group mode only) */}
