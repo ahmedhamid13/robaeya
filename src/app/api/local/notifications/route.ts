@@ -12,11 +12,19 @@ export async function GET() {
   }
   const user = await getLocalSessionUser();
   if (!user) {
-    return NextResponse.json({ notifications: [], unreadCount: 0 });
+    return NextResponse.json({
+      authenticated: false,
+      notifications: [],
+      unreadCount: 0,
+    });
   }
   const notifications = localGetNotifications(user.id);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
-  return NextResponse.json({ notifications, unreadCount });
+  return NextResponse.json({
+    authenticated: true,
+    notifications,
+    unreadCount,
+  });
 }
 
 export async function POST(request: Request) {

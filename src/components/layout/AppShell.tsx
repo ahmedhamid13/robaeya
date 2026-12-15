@@ -20,6 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith(route)
   );
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   // In local development, unregister any leftover production Service Worker
   // so stale cached JS bundles never cause hydration mismatches.
@@ -48,8 +49,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (IS_LOCAL_MODE) {
           const res = await fetch("/api/local/notifications");
           if (!res.ok || cancelled) return;
-          const data = (await res.json()) as { unreadCount?: number };
-          if (!cancelled) setUnreadCount(data.unreadCount ?? 0);
+          const data = (await res.json()) as {
+            authenticated?: boolean;
+            unreadCount?: number;
+          };
+          if (!cancelled) {
+            setIsAuthenticated(Boolean(data.authenticated));
+            setUnreadCount(data.unreadCount ?? 0);
+          }
           return;
         }
 
@@ -58,9 +65,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           data: { user },
         } = await supabase.auth.getUser();
         if (!user || cancelled) {
-          if (!cancelled) setUnreadCount(0);
+          if (!cancelled) {
+            setIsAuthenticated(false);
+            setUnreadCount(0);
+          }
           return;
         }
+
+        if (!cancelled) setIsAuthenticated(true);
 
         const { count } = await supabase
           .from("notifications")
@@ -92,7 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip bg-[#faf8f5]">
       <InstallBanner />
-      <TopNav unreadCount={unreadCount} />
+      <TopNav unreadCount={unreadCount} isAuthenticated={isAuthenticated} />
 
       {/* Compact mobile top bar */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-stone-200/80 bg-[#faf8f5]/95 px-4 backdrop-blur-md md:hidden">
@@ -101,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <div className="flex items-center gap-1">
           <ThemeToggle />
-          <NotificationBell unreadCount={unreadCount} />
+          {isAuthenticated && <NotificationBell unreadCount={unreadCount} />}
         </div>
       </header>
 
@@ -127,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </footer>
 
-      <BottomNav />
+      <BottomNav isAuthenticated={isAuthenticated} />
     </div>
   );
 }
