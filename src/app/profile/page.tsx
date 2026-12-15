@@ -6,8 +6,9 @@ export const metadata: Metadata = {
   title: "حسابي",
   robots: { index: false, follow: false },
 };
-import { Mail, Users } from "lucide-react";
+import { Award, Mail, Users } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { formatCompletedScore } from "@/lib/format";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetActiveGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
@@ -20,6 +21,7 @@ export default async function ProfilePage() {
   let userEmail = "";
   let displayName = "مستخدم رباعية";
   let countryCode = "EG";
+  let completedCount = 0;
   let activeGroupCount = 0;
 
   if (IS_LOCAL_MODE) {
@@ -29,6 +31,7 @@ export default async function ProfilePage() {
     userEmail = localUser.email;
     displayName = localUser.full_name;
     countryCode = localUser.country_code || "EG";
+    completedCount = localUser.completed_count ?? 0;
     activeGroupCount = localGetActiveGroups(localUser.id).length;
   } else {
     const supabase = await createClient();
@@ -40,7 +43,7 @@ export default async function ProfilePage() {
     const [{ data: profile }, { data: activeData }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("full_name, country_code, avatar_url")
+        .select("full_name, country_code, completed_count, avatar_url")
         .eq("id", user.id)
         .maybeSingle(),
       supabase.rpc("get_my_active_groups"),
@@ -54,6 +57,7 @@ export default async function ProfilePage() {
       user.email?.split("@")[0] ||
       "مستخدم رباعية";
     countryCode = profile?.country_code || "EG";
+    completedCount = Number(profile?.completed_count ?? 0);
     activeGroupCount = ((activeData as ActiveGroupSummary[] | null) ?? []).length;
   }
 
@@ -78,6 +82,23 @@ export default async function ProfilePage() {
             <p className="flex items-center gap-1.5 truncate text-xs text-stone-500">
               <Mail className="h-3.5 w-3.5 shrink-0" />
               <span dir="ltr">{userEmail}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+            <Award className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold text-amber-950">
+              رصيد الموثوقية:{" "}
+              <span className="text-amber-700">
+                {completedCount > 0 ? formatCompletedScore(completedCount) : "٠ رباعيات مكتملة"}
+              </span>
+            </p>
+            <p className="mt-0.5 text-xs text-stone-600">
+              يزداد رصيدك تلقائياً عند إتمام كل مجموعة رباعية ويظهر كعلامة ثقة عند فتح أو دخول مجموعات جديدة.
             </p>
           </div>
         </div>

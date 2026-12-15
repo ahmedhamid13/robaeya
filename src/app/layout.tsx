@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Amiri, Cairo } from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
 import { getSiteUrl } from "@/lib/site-url";
@@ -116,10 +117,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${cairo.variable} ${amiri.variable} antialiased`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
       <body className="min-h-dvh bg-[#faf8f5] font-sans text-stone-900">
+        <Script id="robaeya-theme-init" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
 const THEME_KEY = "robaeya_theme";
+const THEME_EVENT = "robaeya:theme-changed";
 
 export function ThemeToggle() {
   const [isDark, setIsDark] = useState(false);
@@ -13,11 +14,15 @@ export function ThemeToggle() {
       setIsDark(document.documentElement.classList.contains("dark"));
     };
     const timer = setTimeout(sync, 0);
-    return () => clearTimeout(timer);
+    window.addEventListener(THEME_EVENT, sync);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(THEME_EVENT, sync);
+    };
   }, []);
 
   const toggleTheme = () => {
-    const nextDark = !isDark;
+    const nextDark = !document.documentElement.classList.contains("dark");
     setIsDark(nextDark);
     document.documentElement.classList.toggle("dark", nextDark);
     try {
@@ -25,6 +30,7 @@ export function ThemeToggle() {
     } catch {
       // Ignore storage errors
     }
+    window.dispatchEvent(new Event(THEME_EVENT));
   };
 
   return (

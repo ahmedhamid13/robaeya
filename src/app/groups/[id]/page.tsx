@@ -125,7 +125,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
   const { data: memberRows } = await supabase
     .from("group_members")
     .select(
-      "group_id, user_id, role, joined_at, profile:profiles(id, full_name, avatar_url)"
+      "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, avatar_url)"
     )
     .eq("group_id", id)
     .order("joined_at", { ascending: true });

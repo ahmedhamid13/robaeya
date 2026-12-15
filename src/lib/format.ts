@@ -43,6 +43,14 @@ export function formatPrayerTime(prayer: PrayerTime): string {
   return prayer === "dhuhr" ? "☀️ صلاة الظهر" : "🌇 صلاة العصر";
 }
 
+export function formatCompletedScore(count: number): string {
+  if (count <= 0) return "٠ رباعيات";
+  if (count === 1) return "أتمّ رباعية";
+  if (count === 2) return "أتمّ رباعيتين";
+  if (count >= 3 && count <= 10) return `أتمّ ${count} رباعيات`;
+  return `أتمّ ${count} رباعية`;
+}
+
 export function formatDistanceKm(km: number): string {
   if (km < 1) {
     return `${Math.max(50, Math.round(km * 1000))} م`;

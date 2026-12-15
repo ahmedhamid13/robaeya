@@ -99,6 +99,7 @@ function createInitialSeedData(): LocalDatabase {
       password: "Password123!",
       full_name: "أحمد محمود",
       country_code: "EG",
+      completed_count: 4,
       avatar_url: null,
       created_at: now,
     },
@@ -108,6 +109,7 @@ function createInitialSeedData(): LocalDatabase {
       password: "Password123!",
       full_name: "يوسف عبد الرحمن",
       country_code: "EG",
+      completed_count: 2,
       avatar_url: null,
       created_at: now,
     },
@@ -117,6 +119,7 @@ function createInitialSeedData(): LocalDatabase {
       password: "Password123!",
       full_name: "عمر حسن",
       country_code: "EG",
+      completed_count: 1,
       avatar_url: null,
       created_at: now,
     },
@@ -126,6 +129,7 @@ function createInitialSeedData(): LocalDatabase {
       password: "Password123!",
       full_name: "كريم طارق",
       country_code: "EG",
+      completed_count: 0,
       avatar_url: null,
       created_at: now,
     },
@@ -135,6 +139,7 @@ function createInitialSeedData(): LocalDatabase {
       password: "Password123!",
       full_name: "مصطفى إبراهيم",
       country_code: "EG",
+      completed_count: 3,
       avatar_url: null,
       created_at: now,
     },
@@ -144,6 +149,7 @@ function createInitialSeedData(): LocalDatabase {
       password: "Password123!",
       full_name: "طارق سعيد",
       country_code: "EG",
+      completed_count: 2,
       avatar_url: null,
       created_at: now,
     },
@@ -312,7 +318,11 @@ export function localGetUserById(userId: string | null | undefined) {
   const db = readDb();
   const user = db.users.find((u) => u.id === userId) ?? null;
   if (!user) return null;
-  return { ...user, country_code: user.country_code || "EG" };
+  return {
+    ...user,
+    country_code: user.country_code || "EG",
+    completed_count: user.completed_count ?? 0,
+  };
 }
 
 export function localSignIn(email: string, password: string) {
@@ -343,6 +353,7 @@ export function localSignUp(
     password,
     full_name: fullName.trim() || "مستخدم رباعية",
     country_code: (countryCode || "EG").trim().toUpperCase(),
+    completed_count: 0,
     avatar_url: null,
     created_at: new Date().toISOString(),
   };
@@ -366,6 +377,7 @@ export function localUpsertGoogleUser(
       password: "google-oauth-user",
       full_name: fullName.trim() || normalizedEmail.split("@")[0] || "مستخدم رباعية",
       country_code: "EG",
+      completed_count: 0,
       avatar_url: avatarUrl,
       created_at: new Date().toISOString(),
     };
@@ -393,6 +405,7 @@ export function localGoogleDemoSignIn() {
       password: "google-local-demo",
       full_name: "زائر الإسكندرية (حساب جوجل تجريبي)",
       country_code: "EG",
+      completed_count: 0,
       avatar_url: null,
       created_at: new Date().toISOString(),
     };
@@ -488,6 +501,7 @@ export function localGetNearbyGroups(
       id: g.id,
       creator_id: g.creator_id,
       creator_name: usersById.get(g.creator_id)?.full_name ?? "مستخدم رباعية",
+      creator_completed_count: usersById.get(g.creator_id)?.completed_count ?? 0,
       event_date: g.event_date,
       prayer_time: g.prayer_time,
       mosque_name: g.mosque_name,
@@ -530,7 +544,12 @@ export function localGetGroupDetail(groupId: string, viewerId: string | null) {
       return {
         ...m,
         profile: u
-          ? { id: u.id, full_name: u.full_name, avatar_url: u.avatar_url }
+          ? {
+              id: u.id,
+              full_name: u.full_name,
+              completed_count: u.completed_count ?? 0,
+              avatar_url: u.avatar_url,
+            }
           : null,
       };
     });
@@ -770,6 +789,49 @@ export function localUpdateGroup(
 
   writeDb(db);
   return group;
+}
+
+export function localCompleteGroup(userId: string, groupId: string): number {
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) throw new Error("المجموعة غير موجودة.");
+  if (group.creator_id !== userId) {
+    throw new Error("منشئ المجموعة فقط يمكنه تأكيد إتمام الرباعية.");
+  }
+  if (group.status !== "active") {
+    throw new Error("هذه المجموعة مغلقة أو مكتملة بالفعل.");
+  }
+
+  group.status = "completed";
+  const groupMemberIds = new Set(
+    db.members.filter((m) => m.group_id === groupId).map((m) => m.user_id)
+  );
+
+  let updated = 0;
+  for (const u of db.users) {
+    if (groupMemberIds.has(u.id)) {
+      u.completed_count = (u.completed_count ?? 0) + 1;
+      updated++;
+    }
+  }
+
+  db.notifications = db.notifications ?? [];
+  const now = new Date().toISOString();
+  for (const memberId of groupMemberIds) {
+    if (memberId === userId) continue;
+    db.notifications.push({
+      id: crypto.randomUUID(),
+      user_id: memberId,
+      group_id: groupId,
+      title: `تقبّل الله! تم إتمام رباعية ${group.mosque_name}`,
+      body: "تم تأكيد إتمام أعمال الرباعية وإغلاق المجموعة، وتمت إضافة +١ إلى رصيد رباعياتك.",
+      is_read: false,
+      created_at: now,
+    });
+  }
+
+  writeDb(db);
+  return updated;
 }
 
 export function localLeaveOrCancelGroup(userId: string, groupId: string) {

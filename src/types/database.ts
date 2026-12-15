@@ -1,12 +1,13 @@
 export type PrayerTime = "dhuhr" | "asr";
 export type GroupVisibility = "public" | "private";
-export type GroupStatus = "active" | "cancelled";
+export type GroupStatus = "active" | "completed" | "cancelled";
 export type MemberRole = "creator" | "member";
 
 export interface Profile {
   id: string;
   full_name: string;
   country_code: string;
+  completed_count: number;
   avatar_url: string | null;
   created_at: string;
 }
@@ -33,6 +34,7 @@ export interface NearbyGroupItem {
   id: string;
   creator_id: string;
   creator_name: string;
+  creator_completed_count: number;
   event_date: string;
   prayer_time: PrayerTime;
   mosque_name: string;
@@ -54,6 +56,7 @@ export interface GroupMemberWithProfile {
   profile: {
     id: string;
     full_name: string;
+    completed_count?: number;
     avatar_url: string | null;
   } | null;
 }
@@ -67,6 +70,7 @@ export interface GroupCommentWithProfile {
   profile: {
     id: string;
     full_name: string;
+    completed_count?: number;
     avatar_url: string | null;
   } | null;
 }

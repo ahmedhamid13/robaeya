@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Award,
   Calendar,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   Crown,
@@ -35,6 +37,7 @@ import type {
 } from "@/types/database";
 import {
   formatArabicDate,
+  formatCompletedScore,
   formatPrayerTime,
   isGroupDateActive,
   translateError,
@@ -69,6 +72,7 @@ export function GroupDetailClient({
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmJoinOpen, setConfirmJoinOpen] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [confirmSaveEditOpen, setConfirmSaveEditOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editPrayer, setEditPrayer] = useState<PrayerTime>(group.prayer_time);
@@ -254,6 +258,49 @@ export function GroupDetailClient({
     }
   };
 
+  const handleConfirmComplete = async () => {
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/groups/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "completeGroup",
+            groupId: group.id,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setActionError(data.error ?? "تعذر إتمام المجموعة.");
+          setConfirmCompleteOpen(false);
+          return;
+        }
+        setConfirmCompleteOpen(false);
+        router.refresh();
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.rpc("complete_robaeya_group", {
+        p_group_id: group.id,
+      });
+      if (error) {
+        setActionError(translateError(error.message));
+        setConfirmCompleteOpen(false);
+        return;
+      }
+      setConfirmCompleteOpen(false);
+      router.refresh();
+    } catch {
+      setActionError("تعذر إتمام المجموعة. تحقق من اتصالك بالإنترنت.");
+      setConfirmCompleteOpen(false);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleLeaveOrCancel = async () => {
     setActionLoading(true);
     setActionError(null);
@@ -366,16 +413,20 @@ export function GroupDetailClient({
               className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
                 isActive
                   ? "bg-emerald-100 text-emerald-900"
-                  : group.status === "cancelled"
-                    ? "bg-red-100 text-red-800"
-                    : "bg-stone-200 text-stone-700"
+                  : group.status === "completed"
+                    ? "bg-amber-100 text-amber-900"
+                    : group.status === "cancelled"
+                      ? "bg-red-100 text-red-800"
+                      : "bg-stone-200 text-stone-700"
               }`}
             >
               {isActive
                 ? "مجموعة نشطة"
-                : group.status === "cancelled"
-                  ? "ملغاة"
-                  : "منتهية"}
+                : group.status === "completed"
+                  ? "مكتملة بحمد الله ✓"
+                  : group.status === "cancelled"
+                    ? "ملغاة"
+                    : "منتهية"}
             </span>
 
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
@@ -473,6 +524,23 @@ export function GroupDetailClient({
             </div>
           )}
 
+          {/* Completed Celebration Banner */}
+          {group.status === "completed" && (
+            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold">
+                  تقبّل الله منكم! تم إتمام هذه الرباعية وإغلاق المجموعة
+                </p>
+                <p className="mt-0.5 text-xs text-amber-800">
+                  تمت إضافة +1 لرصيد الرباعيات المكتملة لكل أعضاء المجموعة كعلامة موثوقية.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Action Buttons */}
           {actionError && (
             <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
@@ -480,7 +548,7 @@ export function GroupDetailClient({
             </div>
           )}
 
-          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+          <div className="mt-5 flex flex-col flex-wrap gap-2.5 sm:flex-row">
             {isActive && !isMember && !isFull && !blockedFromJoining && (
               <button
                 type="button"
@@ -530,6 +598,21 @@ export function GroupDetailClient({
             {isActive && isCreator && (
               <button
                 type="button"
+                onClick={() => {
+                  setActionError(null);
+                  setConfirmCompleteOpen(true);
+                }}
+                disabled={actionLoading}
+                className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-900 disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-4 w-4 text-amber-300" />
+                <span>تم إتمام الرباعية ✓</span>
+              </button>
+            )}
+
+            {isActive && isCreator && (
+              <button
+                type="button"
                 onClick={handleOpenEdit}
                 disabled={actionLoading}
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
@@ -572,21 +655,30 @@ export function GroupDetailClient({
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {members.map((member) => {
                 const name = member.profile?.full_name ?? "عضو رباعية";
+                const score = member.profile?.completed_count ?? 0;
                 return (
                   <div
                     key={member.user_id}
-                    className="flex items-center justify-between rounded-2xl border border-stone-100 bg-stone-50/80 px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-stone-100 bg-stone-50/80 px-3.5 py-2.5"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-sm font-extrabold text-emerald-900">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-sm font-extrabold text-emerald-900">
                         {name.slice(0, 1)}
                       </div>
-                      <span className="text-sm font-bold text-stone-800">
-                        {name}
-                      </span>
+                      <div className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-stone-800">
+                          {name}
+                        </span>
+                        {score > 0 && (
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+                            <Award className="h-3 w-3 shrink-0 text-amber-600" />
+                            <span>{formatCompletedScore(score)}</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {member.role === "creator" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
                         <Crown className="h-3 w-3" />
                         <span>المنشئ</span>
                       </span>
@@ -898,6 +990,29 @@ export function GroupDetailClient({
         loading={actionLoading}
         onConfirm={handleConfirmJoin}
         onCancel={() => setConfirmJoinOpen(false)}
+      />
+
+      {/* Confirm Complete Group Modal (One-time action) */}
+      <ConfirmModal
+        open={confirmCompleteOpen}
+        title="تأكيد إتمام الرباعية وإغلاق المجموعة"
+        description={
+          <div className="space-y-2">
+            <p>
+              هل تم بحمد الله إتمام أعمال الرباعية مع أعضاء مجموعة{" "}
+              <strong className="text-emerald-950">{group.mosque_name}</strong>؟
+            </p>
+            <p className="text-xs text-stone-500">
+              هذا الإجراء يتم <strong>مرة واحدة فقط</strong>: سيتم إغلاق المجموعة كمكتملة وإضافة{" "}
+              <strong>+1</strong> لرصيد الرباعيات المكتملة لكل عضو حالياً في المجموعة (
+              {members.length} {members.length === 1 ? "عضو" : "أعضاء"}) كعلامة موثوقية.
+            </p>
+          </div>
+        }
+        confirmLabel="نعم، تم إتمام الرباعية ✓"
+        loading={actionLoading}
+        onConfirm={handleConfirmComplete}
+        onCancel={() => setConfirmCompleteOpen(false)}
       />
 
       {/* Confirm Save Group Edit Modal */}

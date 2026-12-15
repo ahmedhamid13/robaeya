@@ -21,12 +21,15 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name text NOT NULL,
   country_code text NOT NULL DEFAULT 'EG',
+  completed_count integer NOT NULL DEFAULT 0 CHECK (completed_count >= 0),
   avatar_url text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS country_code text NOT NULL DEFAULT 'EG';
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS completed_count integer NOT NULL DEFAULT 0;
 
 -- Automatically create a profile row on new signup (Email/Password or Google OAuth)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -85,7 +88,7 @@ CREATE TABLE IF NOT EXISTS public.groups (
   visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
   invite_code text UNIQUE,
   description text CHECK (description IS NULL OR char_length(description) <= 1000),
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -752,7 +755,69 @@ BEGIN
 END;
 $$;
 
+-- 4c. Complete a group once (creator only): marks group completed, increments completed_count for all members, notifies members
+CREATE OR REPLACE FUNCTION public.complete_robaeya_group(p_group_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_group public.groups;
+  v_updated_members integer := 0;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'يجب تسجيل الدخول أولاً.';
+  END IF;
+
+  SELECT * INTO v_group
+  FROM public.groups
+  WHERE id = p_group_id
+  FOR UPDATE;
+
+  IF v_group.id IS NULL THEN
+    RAISE EXCEPTION 'المجموعة غير موجودة.';
+  END IF;
+
+  IF v_group.creator_id <> v_user_id THEN
+    RAISE EXCEPTION 'منشئ المجموعة فقط يمكنه تأكيد إتمام الرباعية.';
+  END IF;
+
+  IF v_group.status <> 'active' THEN
+    RAISE EXCEPTION 'هذه المجموعة مغلقة أو مكتملة بالفعل.';
+  END IF;
+
+  UPDATE public.groups
+  SET status = 'completed'
+  WHERE id = p_group_id;
+
+  -- Increment trust score (+1) for all current group members (including creator)
+  UPDATE public.profiles p
+  SET completed_count = p.completed_count + 1
+  FROM public.group_members gm
+  WHERE gm.group_id = p_group_id
+    AND gm.user_id = p.id;
+
+  GET DIAGNOSTICS v_updated_members = ROW_COUNT;
+
+  -- Notify other members
+  INSERT INTO public.notifications (user_id, group_id, title, body)
+  SELECT
+    gm.user_id,
+    p_group_id,
+    'تقبّل الله! تم إتمام رباعية ' || v_group.mosque_name,
+    'تم تأكيد إتمام أعمال الرباعية وإغلاق المجموعة، وتمت إضافة +١ إلى رصيد رباعياتك.'
+  FROM public.group_members gm
+  WHERE gm.group_id = p_group_id
+    AND gm.user_id <> v_user_id;
+
+  RETURN v_updated_members;
+END;
+$$;
+
 -- 5. Nearby open active groups with available seats
+DROP FUNCTION IF EXISTS public.get_nearby_groups(double precision, double precision, double precision);
 CREATE OR REPLACE FUNCTION public.get_nearby_groups(
   p_lat double precision,
   p_lng double precision,
@@ -762,6 +827,7 @@ RETURNS TABLE (
   id uuid,
   creator_id uuid,
   creator_name text,
+  creator_completed_count integer,
   event_date date,
   prayer_time text,
   mosque_name text,
@@ -786,6 +852,7 @@ AS $$
     g.id,
     g.creator_id,
     COALESCE(p.full_name, 'مستخدم رباعية') AS creator_name,
+    COALESCE(p.completed_count, 0) AS creator_completed_count,
     g.event_date,
     g.prayer_time,
     g.mosque_name,
@@ -811,7 +878,7 @@ AS $$
       up.pt,
       LEAST(GREATEST(COALESCE(p_radius_km, 25), 1), 300) * 1000.0
     )
-  GROUP BY g.id, p.full_name, up.pt
+  GROUP BY g.id, p.full_name, p.completed_count, up.pt
   HAVING COUNT(gm.user_id) < g.max_members
   ORDER BY distance_km ASC, g.event_date ASC
   LIMIT 50;
@@ -876,6 +943,7 @@ REVOKE ALL ON FUNCTION public.create_robaeya_group(date, text, text, text, text,
 REVOKE ALL ON FUNCTION public.join_robaeya_group(uuid, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.leave_or_cancel_group(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.update_robaeya_group(uuid, text, smallint, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.complete_robaeya_group(uuid) FROM PUBLIC, anon;
 
 -- Grants for client-callable RPCs
 GRANT EXECUTE ON FUNCTION public.get_my_active_group_id() TO authenticated;
@@ -884,4 +952,5 @@ GRANT EXECUTE ON FUNCTION public.create_robaeya_group(date, text, text, text, te
 GRANT EXECUTE ON FUNCTION public.join_robaeya_group(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.leave_or_cancel_group(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_robaeya_group(uuid, text, smallint, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.complete_robaeya_group(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_groups(double precision, double precision, double precision) TO authenticated, anon;

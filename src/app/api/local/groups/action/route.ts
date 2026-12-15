@@ -3,6 +3,7 @@ import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
 import {
   localAddComment,
+  localCompleteGroup,
   localDeleteComment,
   localGetGroupDetail,
   localJoinGroup,
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
       action:
         | "join"
         | "leaveOrCancel"
+        | "completeGroup"
         | "updateGroup"
         | "addComment"
         | "deleteComment";
@@ -70,6 +72,11 @@ export async function POST(request: Request) {
         inviteCode: body.inviteCode,
       });
       return NextResponse.json({ groupId });
+    }
+
+    if (body.action === "completeGroup" && body.groupId) {
+      const updatedMembers = localCompleteGroup(user.id, body.groupId);
+      return NextResponse.json({ updatedMembers });
     }
 
     if (body.action === "leaveOrCancel" && body.groupId) {

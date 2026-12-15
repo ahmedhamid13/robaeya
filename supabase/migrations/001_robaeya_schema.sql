@@ -21,12 +21,15 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name text NOT NULL,
   country_code text NOT NULL DEFAULT 'EG',
+  completed_count integer NOT NULL DEFAULT 0 CHECK (completed_count >= 0),
   avatar_url text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS country_code text NOT NULL DEFAULT 'EG';
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS completed_count integer NOT NULL DEFAULT 0;
 
 -- Automatically create a profile row on new signup (Email/Password or Google OAuth)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -85,7 +88,7 @@ CREATE TABLE IF NOT EXISTS public.groups (
   visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
   invite_code text UNIQUE,
   description text CHECK (description IS NULL OR char_length(description) <= 1000),
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
