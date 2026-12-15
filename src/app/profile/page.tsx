@@ -9,6 +9,7 @@ import { localGetActiveGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileEditorClient } from "@/components/profile/ProfileEditorClient";
 import { SignOutButton } from "@/components/profile/SignOutButton";
+import { DeleteAccountButton } from "@/components/profile/DeleteAccountButton";
 import type { ActiveGroupSummary } from "@/types/database";
 
 export const metadata: Metadata = {
@@ -153,7 +154,7 @@ export default async function ProfilePage() {
 
         <div className="flex flex-col gap-3 rounded-2xl bg-emerald-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-white">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white">
               <Users className="h-5 w-5" />
             </div>
             <div>
@@ -178,6 +179,10 @@ export default async function ProfilePage() {
         </div>
 
         <SignOutButton />
+
+        <hr className="border-stone-100" />
+
+        <DeleteAccountButton />
       </div>
     </div>
   );

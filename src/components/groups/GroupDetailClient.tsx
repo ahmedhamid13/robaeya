@@ -152,6 +152,22 @@ export function GroupDetailClient({
   }, []);
 
   useEffect(() => {
+    if (!editOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !editSaving) {
+        setEditOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [editOpen, editSaving]);
+
+  useEffect(() => {
     let nextDeeds: number[] = [];
     try {
       const saved = window.localStorage.getItem(`robaeya_deeds_${group.id}`);
@@ -716,17 +732,14 @@ export function GroupDetailClient({
               <button
                 type="button"
                 onClick={handleDownloadCalendar}
-                aria-label="إضافة موعد الرباعية للتقويم"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:border-emerald-300 hover:bg-emerald-50/60 hover:text-emerald-900"
               >
                 {calendarSaved ? (
-                  <Check className="h-4 w-4 text-emerald-700" />
+                  <Check aria-hidden="true" className="h-4 w-4 text-emerald-700" />
                 ) : (
-                  <CalendarPlus className="h-4 w-4 text-emerald-700" />
+                  <CalendarPlus aria-hidden="true" className="h-4 w-4 text-emerald-700" />
                 )}
-                <span>
-                  {calendarSaved ? "تم تنزيل ملف التقويم" : "أضف للتقويم"}
-                </span>
+                <span>{calendarSaved ? "تم التنزيل" : "أضف للتقويم"}</span>
               </button>
             )}
 
@@ -738,25 +751,34 @@ export function GroupDetailClient({
                   aria-label="مشاركة المجموعة عبر واتساب"
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100"
                 >
-                  <MessageCircle className="h-4 w-4 text-emerald-700" />
+                  <MessageCircle aria-hidden="true" className="h-4 w-4 text-emerald-700" />
                   <span>واتساب</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleShareGroup}
-                  aria-label="مشاركة دعوة المجموعة"
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:border-emerald-300 hover:bg-stone-50"
                 >
                   {shareCopied ? (
-                    <Check className="h-4 w-4 text-emerald-700" />
+                    <Check aria-hidden="true" className="h-4 w-4 text-emerald-700" />
                   ) : (
-                    <Share2 className="h-4 w-4 text-emerald-700" />
+                    <Share2 aria-hidden="true" className="h-4 w-4 text-emerald-700" />
                   )}
-                  <span>{shareCopied ? "تم نسخ الدعوة" : "مشاركة"}</span>
+                  <span>{shareCopied ? "تم النسخ" : "مشاركة"}</span>
                 </button>
               </>
             )}
+
+            <span className="sr-only" role="status" aria-live="polite">
+              {calendarSaved
+                ? "تم تنزيل ملف التقويم بنجاح"
+                : shareCopied
+                  ? "تم نسخ رسالة الدعوة بنجاح"
+                  : copied
+                    ? "تم نسخ كود الدعوة بنجاح"
+                    : ""}
+            </span>
           </div>
 
           {/* Free interactive mosque location preview ($0 cost) */}
@@ -1259,6 +1281,7 @@ export function GroupDetailClient({
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby="edit-group-title"
           onClick={() => {
             if (!editSaving) setEditOpen(false);
           }}
@@ -1272,14 +1295,16 @@ export function GroupDetailClient({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-emerald-950">
                 <Pencil className="h-5 w-5 text-emerald-700" />
-                <h3 className="text-base font-extrabold">تعديل بيانات المجموعة</h3>
+                <h3 id="edit-group-title" className="text-base font-extrabold">
+                  تعديل بيانات المجموعة
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEditOpen(false)}
                 disabled={editSaving}
                 aria-label="إغلاق"
-                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-400 hover:bg-stone-100 hover:text-stone-700"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1444,7 +1469,10 @@ export function GroupDetailClient({
             </div>
 
             {editError && (
-              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+              >
                 {editError}
               </p>
             )}

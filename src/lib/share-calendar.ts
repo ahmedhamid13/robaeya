@@ -13,6 +13,35 @@ function escapeIcsText(value: string): string {
 }
 
 /**
+ * Folds an iCalendar content line at <= 75 UTF-8 octets per RFC 5545 Section 3.1
+ * without splitting multi-byte UTF-8 characters (such as Arabic letters or emoji).
+ */
+function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+  let limit = 75;
+
+  for (const ch of line) {
+    const chBytes = encoder.encode(ch).length;
+    if (currentBytes + chBytes > limit && current.length > 0) {
+      chunks.push(current);
+      current = ` ${ch}`;
+      currentBytes = 1 + chBytes;
+      limit = 75;
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.join("\r\n");
+}
+
+/**
  * Formats a UTC Date as iCalendar UTC timestamp: YYYYMMDDTHHMMSSZ
  */
 function formatUtcStamp(date: Date): string {
@@ -189,7 +218,7 @@ export function buildGroupIcsContent(
     "END:VCALENDAR",
   ];
 
-  return `${lines.join("\r\n")}\r\n`;
+  return `${lines.map(foldIcsLine).join("\r\n")}\r\n`;
 }
 
 /**

@@ -21,7 +21,7 @@ interface LoginFormProps {
 
 export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   const router = useRouter();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [fullName, setFullName] = useState("");
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [phoneInput, setPhoneInput] = useState("");
@@ -38,6 +38,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
       : null
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const [localResetPath, setLocalResetPath] = useState<string | null>(null);
 
   const ensurePoliciesAccepted = (): boolean => {
     if (acceptedPolicies) return true;
@@ -124,6 +125,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         }
         window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push(nextPath);
+        router.refresh();
         return;
       }
 
@@ -140,6 +142,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         }
         window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push(nextPath);
+        router.refresh();
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
@@ -162,6 +165,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         if (data.session) {
           window.dispatchEvent(new Event("robaeya:auth-changed"));
           router.push(nextPath);
+          router.refresh();
         } else {
           setNotice(
             "تم إنشاء حسابك بنجاح! يرجى تأكيد بريدك الإلكتروني من الرسالة المرسلة إليك ثم تسجيل الدخول."
@@ -176,18 +180,169 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     }
   };
 
+  const handlePasswordResetRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLocalResetPath(null);
+
+    if (!email.trim()) {
+      setError("يرجى إدخال بريدك الإلكتروني.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "requestReset",
+            email: email.trim(),
+          }),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          localResetPath?: string | null;
+        };
+        if (!res.ok) {
+          setError(data.error ?? "تعذر معالجة الطلب.");
+          return;
+        }
+        setNotice(
+          "إذا كان هذا البريد الإلكتروني مسجلاً لدينا، فقد تم تجهيز رابط إعادة تعيين كلمة المرور."
+        );
+        if (data.localResetPath) {
+          setLocalResetPath(data.localResetPath);
+        }
+        return;
+      }
+
+      const supabase = createClient();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        "/reset-password"
+      )}`;
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo }
+      );
+      if (resetError) {
+        setError(translateError(resetError.message));
+        return;
+      }
+      setNotice(
+        "إذا كان هذا البريد الإلكتروني مسجلاً لدينا، فقد أرسلنا لك رابطاً لإعادة تعيين كلمة المرور. يرجى فحص البريد الوارد أو الرسائل غير المرغوب فيها."
+      );
+    } catch {
+      setError("تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (mode === "reset") {
+    return (
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-4 text-center">
+          <p className="text-sm font-extrabold text-emerald-950">
+            استرجاع كلمة المرور
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-stone-600">
+            أدخل بريدك الإلكتروني وسنرسل لك رابطاً لتعيين كلمة مرور جديدة.
+          </p>
+        </div>
+
+        <form onSubmit={handlePasswordResetRequest} className="space-y-4">
+          <div>
+            <label
+              htmlFor="resetEmail"
+              className="mb-1.5 block text-sm font-semibold text-stone-700"
+            >
+              البريد الإلكتروني
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <input
+                id="resetEmail"
+                type="email"
+                dir="ltr"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                className="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white py-2.5 pr-10 pl-4 text-left text-sm text-stone-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+              />
+            </div>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+            >
+              {error}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800"
+            >
+              <p>{notice}</p>
+              {localResetPath && (
+                <Link
+                  href={localResetPath}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-900"
+                >
+                  فتح رابط إعادة التعيين (الوضع المحلي)
+                </Link>
+              )}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900 disabled:opacity-60"
+          >
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>إرسال رابط إعادة التعيين</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signin");
+              setError(null);
+              setNotice(null);
+              setLocalResetPath(null);
+            }}
+            className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+          >
+            العودة لتسجيل الدخول
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Mode switcher */}
       <div className="grid grid-cols-2 rounded-xl bg-stone-100 p-1">
         <button
           type="button"
+          aria-pressed={mode === "signin"}
           onClick={() => {
             setMode("signin");
             setError(null);
             setNotice(null);
           }}
-          className={`rounded-lg py-2.5 text-sm font-bold transition ${
+          className={`min-h-[44px] rounded-lg py-2.5 text-sm font-bold transition ${
             mode === "signin"
               ? "bg-white text-emerald-900 shadow-sm"
               : "text-stone-500 hover:text-stone-800"
@@ -197,12 +352,13 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         </button>
         <button
           type="button"
+          aria-pressed={mode === "signup"}
           onClick={() => {
             setMode("signup");
             setError(null);
             setNotice(null);
           }}
-          className={`rounded-lg py-2.5 text-sm font-bold transition ${
+          className={`min-h-[44px] rounded-lg py-2.5 text-sm font-bold transition ${
             mode === "signup"
               ? "bg-white text-emerald-900 shadow-sm"
               : "text-stone-500 hover:text-stone-800"
@@ -226,6 +382,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           id="acceptPolicies"
           type="checkbox"
           checked={acceptedPolicies}
+          aria-invalid={Boolean(error && !acceptedPolicies)}
           onChange={(e) => {
             setAcceptedPolicies(e.target.checked);
             if (e.target.checked) setError(null);
@@ -313,7 +470,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
 
       <div className="relative flex items-center justify-center">
         <div className="w-full border-t border-stone-200" />
-        <span className="bg-white px-3 text-xs font-medium text-stone-400">
+        <span className="shrink-0 whitespace-nowrap bg-white px-3 text-xs font-medium text-stone-400">
           أو بالبريد الإلكتروني
         </span>
         <div className="w-full border-t border-stone-200" />
@@ -336,6 +493,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
                   id="fullName"
                   type="text"
                   required
+                  autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="مثال: أحمد محمد"
@@ -428,12 +586,28 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         </div>
 
         <div>
-          <label
-            htmlFor="password"
-            className="mb-1.5 block text-sm font-semibold text-stone-700"
-          >
-            كلمة المرور
-          </label>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label
+              htmlFor="password"
+              className="block text-sm font-semibold text-stone-700"
+            >
+              كلمة المرور
+            </label>
+            {mode === "signin" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("reset");
+                  setError(null);
+                  setNotice(null);
+                  setLocalResetPath(null);
+                }}
+                className="inline-flex min-h-[44px] items-center px-1 text-xs font-bold text-emerald-800 transition hover:text-emerald-950 hover:underline"
+              >
+                نسيت كلمة المرور؟
+              </button>
+            )}
+          </div>
           <div className="relative">
             <Lock className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
             <input

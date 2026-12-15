@@ -37,14 +37,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 transition hover:text-emerald-800"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-stone-600 transition hover:text-emerald-800"
           >
             <ArrowRight className="h-4 w-4" />
             <span>الرئيسية</span>
           </Link>
           <Link
             href="/groups"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800 transition hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-emerald-800 transition hover:underline"
           >
             <Compass className="h-4 w-4" />
             <span>المجموعات القريبة</span>

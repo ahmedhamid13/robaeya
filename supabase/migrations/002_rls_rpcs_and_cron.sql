@@ -1407,6 +1407,47 @@ BEGIN
 END;
 $$;
 
+-- 9. Permanent self-service account deletion (cleans up via ON DELETE CASCADE)
+CREATE OR REPLACE FUNCTION public.delete_my_account()
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_group RECORD;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'يجب تسجيل الدخول أولاً.';
+  END IF;
+
+  FOR v_group IN
+    SELECT id, mosque_name
+    FROM public.groups
+    WHERE creator_id = v_user_id
+      AND visibility <> 'solo'
+      AND status = 'active'
+      AND event_date >= public.robaeya_today()
+    FOR UPDATE
+  LOOP
+    INSERT INTO public.notifications (user_id, group_id, title, body)
+    SELECT
+      gm.user_id,
+      NULL,
+      'تم إلغاء مجموعة ' || v_group.mosque_name,
+      'تم إلغاء هذه المجموعة لأن منشئها قام بحذف حسابه من التطبيق.'
+    FROM public.group_members gm
+    WHERE gm.group_id = v_group.id
+      AND gm.user_id <> v_user_id;
+  END LOOP;
+
+  DELETE FROM auth.users WHERE id = v_user_id;
+
+  RETURN FOUND;
+END;
+$$;
+
 -- Schedule monthly cleanup on Supabase via pg_cron (1st of every month at 03:00 UTC)
 DO $$
 BEGIN
@@ -1455,6 +1496,7 @@ REVOKE ALL ON FUNCTION public.submit_member_rating(uuid, uuid, smallint, boolean
 REVOKE ALL ON FUNCTION public.get_group_my_ratings(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_my_phone() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_group_member_phones(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.delete_my_account() FROM PUBLIC, anon;
 
 -- Grants for client-callable RPCs
 GRANT EXECUTE ON FUNCTION public.get_my_active_group_id() TO authenticated;
@@ -1471,4 +1513,5 @@ GRANT EXECUTE ON FUNCTION public.submit_member_rating(uuid, uuid, smallint, bool
 GRANT EXECUTE ON FUNCTION public.get_group_my_ratings(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_phone() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_group_member_phones(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_my_account() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_groups(double precision, double precision, double precision) TO authenticated, anon;

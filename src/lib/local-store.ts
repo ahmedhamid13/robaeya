@@ -30,7 +30,7 @@ export const LOCAL_SESSION_COOKIE = "robaeya_local_uid";
 
 interface LocalUserRecord extends Profile {
   email: string;
-  password: string;
+  password: string | null;
 }
 
 interface LocalMemberRecord {
@@ -67,6 +67,12 @@ interface LocalRatingRecord {
   created_at: string;
 }
 
+interface LocalResetTokenRecord {
+  token: string;
+  user_id: string;
+  expires_at: string;
+}
+
 interface LocalDatabase {
   users: LocalUserRecord[];
   groups: RobaeyaGroup[];
@@ -75,6 +81,7 @@ interface LocalDatabase {
   notifications?: AppNotification[];
   joinRequests?: LocalJoinRequestRecord[];
   ratings?: LocalRatingRecord[];
+  resetTokens?: LocalResetTokenRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), ".local-data");
@@ -347,7 +354,7 @@ export function localSignIn(email: string, password: string) {
   const user = db.users.find(
     (u) => u.email.toLowerCase() === email.trim().toLowerCase()
   );
-  if (!user || user.password !== password) {
+  if (!user || !user.password || user.password !== password) {
     throw new Error("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
   }
   return user;
@@ -362,6 +369,15 @@ export function localSignUp(
 ) {
   const db = readDb();
   const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error("صيغة البريد الإلكتروني غير صحيحة.");
+  }
+  if (fullName.trim().length < 2) {
+    throw new Error("يرجى إدخال الاسم (حرفان على الأقل).");
+  }
+  if (password.length < 6) {
+    throw new Error("كلمة المرور يجب أن تكون ٦ أحرف على الأقل.");
+  }
   if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
     throw new Error("هذا البريد الإلكتروني مسجل بالفعل. قم بتسجيل الدخول.");
   }
@@ -398,7 +414,7 @@ export function localUpsertGoogleUser(
     user = {
       id: crypto.randomUUID(),
       email: normalizedEmail,
-      password: "google-oauth-user",
+      password: null,
       full_name: fullName.trim() || normalizedEmail.split("@")[0] || "مستخدم رباعية",
       country_code: "EG",
       completed_count: 0,
@@ -426,7 +442,7 @@ export function localGoogleDemoSignIn() {
     user = {
       id: crypto.randomUUID(),
       email: demoEmail,
-      password: "google-local-demo",
+      password: null,
       full_name: "زائر الإسكندرية (حساب جوجل تجريبي)",
       country_code: "EG",
       completed_count: 0,
@@ -466,6 +482,129 @@ export function localUpdateProfile(
 
   user.full_name = trimmedName;
   user.country_code = nextCountry;
+  writeDb(db);
+  return user;
+}
+
+export function localDeleteAccount(userId: string): boolean {
+  const db = readDb();
+  const userIdx = db.users.findIndex((u) => u.id === userId);
+  if (userIdx === -1) return false;
+
+  const createdGroupIds = new Set(
+    db.groups.filter((g) => g.creator_id === userId).map((g) => g.id)
+  );
+
+  // Notify fellow members of active non-solo groups created by this user
+  const now = new Date().toISOString();
+  const notifications = db.notifications ?? [];
+  for (const g of db.groups) {
+    if (
+      g.creator_id === userId &&
+      g.visibility !== "solo" &&
+      isGroupDateActive(g.event_date, g.status)
+    ) {
+      const otherMembers = db.members.filter(
+        (m) => m.group_id === g.id && m.user_id !== userId
+      );
+      for (const m of otherMembers) {
+        notifications.push({
+          id: crypto.randomUUID(),
+          user_id: m.user_id,
+          group_id: null,
+          title: `تم إلغاء مجموعة ${g.mosque_name}`,
+          body: "تم إلغاء هذه المجموعة لأن منشئها قام بحذف حسابه من التطبيق.",
+          is_read: false,
+          created_at: now,
+        });
+      }
+    }
+  }
+
+  db.users.splice(userIdx, 1);
+  db.groups = db.groups.filter((g) => !createdGroupIds.has(g.id));
+  db.members = db.members.filter(
+    (m) => m.user_id !== userId && !createdGroupIds.has(m.group_id)
+  );
+  db.comments = db.comments.filter(
+    (c) => c.user_id !== userId && !createdGroupIds.has(c.group_id)
+  );
+  db.notifications = notifications
+    .filter((n) => n.user_id !== userId)
+    .map((n) =>
+      n.group_id && createdGroupIds.has(n.group_id)
+        ? { ...n, group_id: null }
+        : n
+    );
+  db.joinRequests = (db.joinRequests ?? []).filter(
+    (r) => r.user_id !== userId && !createdGroupIds.has(r.group_id)
+  );
+  db.ratings = (db.ratings ?? []).filter(
+    (r) =>
+      r.rater_id !== userId &&
+      r.ratee_id !== userId &&
+      !createdGroupIds.has(r.group_id)
+  );
+  db.resetTokens = (db.resetTokens ?? []).filter((t) => t.user_id !== userId);
+
+  writeDb(db);
+  return true;
+}
+
+export function localRequestPasswordReset(
+  email: string
+): { token: string | null } {
+  const db = readDb();
+  const normalized = email.trim().toLowerCase();
+  const user = db.users.find((u) => u.email.toLowerCase() === normalized);
+  if (!user) {
+    return { token: null };
+  }
+
+  const nowMs = Date.now();
+  const validTokens = (db.resetTokens ?? []).filter(
+    (t) => t.user_id !== user.id && Date.parse(t.expires_at) > nowMs
+  );
+  const token = crypto.randomBytes(24).toString("hex");
+  validTokens.push({
+    token,
+    user_id: user.id,
+    expires_at: new Date(nowMs + 15 * 60 * 1000).toISOString(),
+  });
+  db.resetTokens = validTokens;
+  writeDb(db);
+  return { token };
+}
+
+export function localResetPassword(
+  token: string,
+  newPassword: string
+): LocalUserRecord {
+  if (!token.trim()) {
+    throw new Error("رابط إعادة تعيين كلمة المرور غير صالح.");
+  }
+  if (newPassword.length < 6) {
+    throw new Error("كلمة المرور يجب أن تكون ٦ أحرف على الأقل.");
+  }
+
+  const db = readDb();
+  const nowMs = Date.now();
+  const entry = (db.resetTokens ?? []).find(
+    (t) => t.token === token && Date.parse(t.expires_at) > nowMs
+  );
+  if (!entry) {
+    throw new Error(
+      "رابط إعادة تعيين كلمة المرور غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً."
+    );
+  }
+
+  const user = db.users.find((u) => u.id === entry.user_id);
+  if (!user) {
+    throw new Error("الحساب غير موجود.");
+  }
+
+  user.password = newPassword;
+  db.resetTokens = (db.resetTokens ?? []).filter((t) => t.token !== token);
   writeDb(db);
   return user;
 }

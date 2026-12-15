@@ -162,6 +162,9 @@ export function translateError(message?: string | null): string {
   if (lower.includes("password should be at least") || lower.includes("weak_password")) {
     return "كلمة المرور ضعيفة — يرجى اختيار كلمة مرور أطول وأقوى (٦ أحرف على الأقل).";
   }
+  if (lower.includes("different from the old password") || lower.includes("same_password")) {
+    return "يجب أن تكون كلمة المرور الجديدة مختلفة عن كلمة المرور الحالية.";
+  }
   if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
     return "صيغة البريد الإلكتروني غير صحيحة.";
   }

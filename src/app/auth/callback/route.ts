@@ -20,9 +20,11 @@ export async function GET(request: Request) {
     isProd && forwardedHost === allowedHost ? `https://${allowedHost}` : isProd ? siteUrl : origin;
 
   const code = searchParams.get("code");
+  const recoveryDefault =
+    searchParams.get("type") === "recovery" ? "/reset-password" : "/groups";
   const nextParam = IS_LOCAL_MODE
     ? (searchParams.get("state") ?? searchParams.get("next") ?? "/groups")
-    : (searchParams.get("next") ?? "/groups");
+    : (searchParams.get("next") ?? recoveryDefault);
   const safeNext = sanitizeNextPath(nextParam);
 
   // Local mode: handle real Google OAuth 2.0 callback directly
