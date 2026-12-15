@@ -19,6 +19,7 @@ import {
   MapPin,
   Pencil,
   Share2,
+  User,
   UserPlus,
   Users,
   X,
@@ -210,6 +211,7 @@ export function GroupDetailClient({
     }
   };
 
+  const isSolo = group.visibility === "solo";
   const isActive = isGroupDateActive(group.event_date, group.status);
   const isMember = Boolean(
     currentUserId && members.some((m) => m.user_id === currentUserId)
@@ -423,9 +425,15 @@ export function GroupDetailClient({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div
+      className={
+        isSolo
+          ? "mx-auto max-w-3xl space-y-5"
+          : "grid grid-cols-1 gap-6 lg:grid-cols-12"
+      }
+    >
       {/* Main Details Column */}
-      <div className="space-y-5 lg:col-span-7">
+      <div className={isSolo ? "space-y-5" : "space-y-5 lg:col-span-7"}>
         {/* Header Card */}
         <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -441,7 +449,9 @@ export function GroupDetailClient({
               }`}
             >
               {isActive
-                ? "مجموعة نشطة"
+                ? isSolo
+                  ? "رباعية نشطة"
+                  : "مجموعة نشطة"
                 : group.status === "completed"
                   ? "مكتملة بحمد الله ✓"
                   : group.status === "cancelled"
@@ -455,7 +465,12 @@ export function GroupDetailClient({
             </span>
 
             <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">
-              {group.visibility === "private" ? (
+              {isSolo ? (
+                <>
+                  <User className="h-3.5 w-3.5 text-amber-600" />
+                  <span>رباعية فردية</span>
+                </>
+              ) : group.visibility === "private" ? (
                 <>
                   <Lock className="h-3.5 w-3.5 text-amber-600" />
                   <span>مقفولة</span>
@@ -552,10 +567,14 @@ export function GroupDetailClient({
               </div>
               <div>
                 <p className="text-sm font-extrabold">
-                  تقبّل الله منكم! تم إتمام هذه الرباعية وإغلاق المجموعة
+                  {isSolo
+                    ? "تقبّل الله منك! تم إتمام رباعيتك الفردية وإغلاقها"
+                    : "تقبّل الله منكم! تم إتمام هذه الرباعية وإغلاق المجموعة"}
                 </p>
                 <p className="mt-0.5 text-xs text-amber-800">
-                  تمت إضافة +1 لرصيد الرباعيات المكتملة لكل أعضاء المجموعة كعلامة موثوقية.
+                  {isSolo
+                    ? "نسأل الله أن يتقبّل منك صالح الأعمال، ويمكنك الآن التخطيط لرباعية أخرى في يوم جديد."
+                    : "تمت إضافة +1 لرصيد الرباعيات المكتملة لكل أعضاء المجموعة كعلامة موثوقية."}
                 </p>
               </div>
             </div>
@@ -638,7 +657,7 @@ export function GroupDetailClient({
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
               >
                 <Pencil className="h-4 w-4" />
-                <span>تعديل بيانات المجموعة</span>
+                <span>{isSolo ? "تعديل البيانات" : "تعديل بيانات المجموعة"}</span>
               </button>
             )}
 
@@ -654,13 +673,20 @@ export function GroupDetailClient({
                 ) : (
                   <LogOut className="h-4 w-4" />
                 )}
-                <span>{isCreator ? "إلغاء المجموعة" : "مغادرة المجموعة"}</span>
+                <span>
+                  {isSolo
+                    ? "إلغاء الرباعية"
+                    : isCreator
+                      ? "إلغاء المجموعة"
+                      : "مغادرة المجموعة"}
+                </span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Members Card */}
+        {/* Members Card (Group mode only) */}
+        {!isSolo && (
         <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-6">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -724,6 +750,7 @@ export function GroupDetailClient({
             </div>
           )}
         </div>
+        )}
 
         {/* Interactive 4 Deeds Tracker Card */}
         <div className="rounded-3xl border border-emerald-900/10 bg-emerald-950 p-5 text-white shadow-xs sm:p-6">
@@ -787,29 +814,31 @@ export function GroupDetailClient({
         </div>
       </div>
 
-      {/* Coordination Comments Column */}
-      <div className="lg:col-span-5">
-        {isMember && currentUserId ? (
-          <GroupComments
-            groupId={group.id}
-            currentUserId={currentUserId}
-            currentUserName={currentUserName}
-            isCreator={isCreator}
-            isActive={isActive}
-            initialComments={initialComments}
-          />
-        ) : (
-          <div className="rounded-3xl border border-stone-200/90 bg-white p-6 text-center shadow-xs">
-            <Lock className="mx-auto h-8 w-8 text-stone-400" />
-            <h2 className="mt-3 text-base font-extrabold text-stone-800">
-              تعليقات التنسيق للأعضاء فقط
-            </h2>
-            <p className="mt-1 text-xs leading-6 text-stone-500">
-              انضم إلى المجموعة لتتمكن من رؤية تعليقات التنسيق والمشاركة في الترتيب مع باقي الأعضاء.
-            </p>
-          </div>
-        )}
-      </div>
+      {/* Coordination Comments Column (Group mode only) */}
+      {!isSolo && (
+        <div className="lg:col-span-5">
+          {isMember && currentUserId ? (
+            <GroupComments
+              groupId={group.id}
+              currentUserId={currentUserId}
+              currentUserName={currentUserName}
+              isCreator={isCreator}
+              isActive={isActive}
+              initialComments={initialComments}
+            />
+          ) : (
+            <div className="rounded-3xl border border-stone-200/90 bg-white p-6 text-center shadow-xs">
+              <Lock className="mx-auto h-8 w-8 text-stone-400" />
+              <h2 className="mt-3 text-base font-extrabold text-stone-800">
+                تعليقات التنسيق للأعضاء فقط
+              </h2>
+              <p className="mt-1 text-xs leading-6 text-stone-500">
+                انضم إلى المجموعة لتتمكن من رؤية تعليقات التنسيق والمشاركة في الترتيب مع باقي الأعضاء.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       {/* Edit Group Modal (Mosque & Date are locked / read-only) */}
       {editOpen && (
         <div
@@ -884,65 +913,68 @@ export function GroupDetailClient({
               </div>
             </div>
 
-            {/* Max members */}
-            <div>
-              <span className="mb-1 block text-xs font-bold text-stone-700">
-                الحد الأقصى للأفراد (العدد الحالي: {members.length})
-              </span>
-              <div className="grid grid-cols-4 gap-2">
-                {[2, 3, 4, 5].map((num) => {
-                  const disabled = num < minEditableMembers;
-                  return (
-                    <button
-                      key={num}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => setEditMaxMembers(num)}
-                      className={`min-h-[42px] rounded-xl border text-sm font-extrabold transition ${
-                        editMaxMembers === num
-                          ? "border-emerald-800 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/20"
-                          : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
-                      } disabled:cursor-not-allowed disabled:opacity-35`}
-                    >
-                      {num}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Max members & Visibility (Group mode only) */}
+            {!isSolo && (
+              <>
+                <div>
+                  <span className="mb-1 block text-xs font-bold text-stone-700">
+                    الحد الأقصى للأفراد (العدد الحالي: {members.length})
+                  </span>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[2, 3, 4, 5].map((num) => {
+                      const disabled = num < minEditableMembers;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => setEditMaxMembers(num)}
+                          className={`min-h-[42px] rounded-xl border text-sm font-extrabold transition ${
+                            editMaxMembers === num
+                              ? "border-emerald-800 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/20"
+                              : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                          } disabled:cursor-not-allowed disabled:opacity-35`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            {/* Visibility */}
-            <div>
-              <span className="mb-1 block text-xs font-bold text-stone-700">
-                نوع المجموعة
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditVisibility("public")}
-                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
-                    editVisibility === "public"
-                      ? "border-emerald-800 bg-emerald-50 text-emerald-950"
-                      : "border-stone-200 bg-white text-stone-600"
-                  }`}
-                >
-                  <Globe className="h-4 w-4 text-emerald-700" />
-                  <span>مفتوحة</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditVisibility("private")}
-                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
-                    editVisibility === "private"
-                      ? "border-amber-600 bg-amber-50 text-amber-950"
-                      : "border-stone-200 bg-white text-stone-600"
-                  }`}
-                >
-                  <Lock className="h-4 w-4 text-amber-600" />
-                  <span>مقفولة بكود</span>
-                </button>
-              </div>
-            </div>
+                <div>
+                  <span className="mb-1 block text-xs font-bold text-stone-700">
+                    نوع المجموعة
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditVisibility("public")}
+                      className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                        editVisibility === "public"
+                          ? "border-emerald-800 bg-emerald-50 text-emerald-950"
+                          : "border-stone-200 bg-white text-stone-600"
+                      }`}
+                    >
+                      <Globe className="h-4 w-4 text-emerald-700" />
+                      <span>مفتوحة</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditVisibility("private")}
+                      className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                        editVisibility === "private"
+                          ? "border-amber-600 bg-amber-50 text-amber-950"
+                          : "border-stone-200 bg-white text-stone-600"
+                      }`}
+                    >
+                      <Lock className="h-4 w-4 text-amber-600" />
+                      <span>مقفولة بكود</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Description */}
             <div>
@@ -1016,20 +1048,41 @@ export function GroupDetailClient({
         onCancel={() => setConfirmJoinOpen(false)}
       />
 
-      {/* Confirm Complete Group Modal (One-time action) */}
+      {/* Confirm Complete Group / Solo Modal (One-time action) */}
       <ConfirmModal
         open={confirmCompleteOpen}
-        title="تأكيد إتمام الرباعية وإغلاق المجموعة"
+        title={
+          isSolo
+            ? "تأكيد إتمام الرباعية الفردية"
+            : "تأكيد إتمام الرباعية وإغلاق المجموعة"
+        }
         description={
           <div className="space-y-2">
             <p>
-              هل تم بحمد الله إتمام أعمال الرباعية مع أعضاء مجموعة{" "}
-              <strong className="text-emerald-950">{group.mosque_name}</strong>؟
+              {isSolo ? (
+                <>
+                  هل أتممت بحمد الله أعمال الرباعية في{" "}
+                  <strong className="text-emerald-950">{group.mosque_name}</strong>؟
+                </>
+              ) : (
+                <>
+                  هل تم بحمد الله إتمام أعمال الرباعية مع أعضاء مجموعة{" "}
+                  <strong className="text-emerald-950">{group.mosque_name}</strong>؟
+                </>
+              )}
             </p>
             <p className="text-xs text-stone-500">
-              هذا الإجراء يتم <strong>مرة واحدة فقط</strong>: سيتم إغلاق المجموعة كمكتملة وإضافة{" "}
-              <strong>+1</strong> لرصيد الرباعيات المكتملة لكل عضو حالياً في المجموعة (
-              {members.length} {members.length === 1 ? "عضو" : "أعضاء"}) كعلامة موثوقية.
+              {isSolo ? (
+                <>
+                  هذا الإجراء يتم <strong>مرة واحدة فقط</strong>: سيتم إغلاق رباعيتك الفردية كمكتملة وتحرير اليوم في حسابك (رصيد الموثوقية الجماعي يُحتسب للمجموعات فقط).
+                </>
+              ) : (
+                <>
+                  هذا الإجراء يتم <strong>مرة واحدة فقط</strong>: سيتم إغلاق المجموعة كمكتملة وإضافة{" "}
+                  <strong>+1</strong> لرصيد الرباعيات المكتملة لكل عضو حالياً في المجموعة (
+                  {members.length} {members.length === 1 ? "عضو" : "أعضاء"}) كعلامة موثوقية.
+                </>
+              )}
             </p>
           </div>
         }
@@ -1043,7 +1096,11 @@ export function GroupDetailClient({
       <ConfirmModal
         open={confirmSaveEditOpen}
         title="تأكيد حفظ التعديلات"
-        description="سيتم تحديث بيانات المجموعة وإرسال إشعار بالتعديل إلى باقي أفراد المجموعة. هل تريد المتابعة؟"
+        description={
+          isSolo
+            ? "سيتم حفظ التعديلات على رباعيتك الفردية. هل تريد المتابعة؟"
+            : "سيتم تحديث بيانات المجموعة وإرسال إشعار بالتعديل إلى باقي أفراد المجموعة. هل تريد المتابعة؟"
+        }
         confirmLabel="نعم، حفظ التعديلات"
         loading={editSaving}
         onConfirm={handleConfirmSaveEdit}
@@ -1053,13 +1110,27 @@ export function GroupDetailClient({
       {/* Confirm Cancel / Leave Modal */}
       <ConfirmModal
         open={confirmLeaveOpen}
-        title={isCreator ? "تأكيد إلغاء المجموعة" : "تأكيد مغادرة المجموعة"}
-        description={
-          isCreator
-            ? `هل أنت متأكد من إلغاء مجموعة «${group.mosque_name}» بالكامل؟ سيتم إغلاق المجموعة وتحرير جميع الأعضاء ليتمكنوا من الانضمام لمجموعات أخرى.`
-            : `هل أنت متأكد من مغادرة مجموعة «${group.mosque_name}»؟`
+        title={
+          isSolo
+            ? "تأكيد إلغاء الرباعية الفردية"
+            : isCreator
+              ? "تأكيد إلغاء المجموعة"
+              : "تأكيد مغادرة المجموعة"
         }
-        confirmLabel={isCreator ? "نعم، إلغاء المجموعة" : "نعم، مغادرة المجموعة"}
+        description={
+          isSolo
+            ? `هل أنت متأكد من إلغاء رباعيتك الفردية في «${group.mosque_name}»؟ سيتم تحرير هذا اليوم لتتمكن من إنشاء أو دخول رباعية أخرى.`
+            : isCreator
+              ? `هل أنت متأكد من إلغاء مجموعة «${group.mosque_name}» بالكامل؟ سيتم إغلاق المجموعة وتحرير جميع الأعضاء ليتمكنوا من الانضمام لمجموعات أخرى.`
+              : `هل أنت متأكد من مغادرة مجموعة «${group.mosque_name}»؟`
+        }
+        confirmLabel={
+          isSolo
+            ? "نعم، إلغاء الرباعية"
+            : isCreator
+              ? "نعم، إلغاء المجموعة"
+              : "نعم، مغادرة المجموعة"
+        }
         variant="danger"
         loading={actionLoading}
         onConfirm={handleLeaveOrCancel}

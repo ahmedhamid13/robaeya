@@ -1,5 +1,5 @@
 export type PrayerTime = "dhuhr" | "asr";
-export type GroupVisibility = "public" | "private";
+export type GroupVisibility = "public" | "private" | "solo";
 export type GroupStatus = "active" | "completed" | "cancelled";
 export type MemberRole = "creator" | "member";
 

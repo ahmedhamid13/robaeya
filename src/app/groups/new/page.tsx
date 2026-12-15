@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-
-export const metadata: Metadata = {
-  title: "إنشاء مجموعة رباعية",
-  robots: { index: false, follow: false },
-};
 import { AlertCircle } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
@@ -13,6 +8,11 @@ import { localGetActiveGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
 import { CreateGroupForm } from "@/components/groups/CreateGroupForm";
 import type { ActiveGroupSummary } from "@/types/database";
+
+export const metadata: Metadata = {
+  title: "إنشاء رباعية جديدة",
+  robots: { index: false, follow: false },
+};
 
 export default async function NewGroupPage() {
   let activeGroups: ActiveGroupSummary[] = [];
@@ -47,10 +47,10 @@ export default async function NewGroupPage() {
     <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6 md:py-10">
       <div>
         <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-          إنشاء مجموعة رباعية جديدة
+          إنشاء رباعية جديدة
         </h1>
         <p className="mt-1 text-sm text-stone-500">
-          حدد اليوم وميعاد الصلاة والمسجد من الخريطة واكتب خطة باقي أعمال الرباعية
+          اختر بين تكوين مجموعة رباعية أو رباعية فردية خاصة بك، وحدد اليوم وميعاد الصلاة والمسجد من الخريطة
         </p>
       </div>
 
@@ -58,18 +58,16 @@ export default async function NewGroupPage() {
         <div className="flex flex-col items-center rounded-3xl border border-amber-200 bg-amber-50/80 px-6 py-12 text-center">
           <AlertCircle className="h-10 w-10 text-amber-600" />
           <h2 className="mt-3 text-lg font-extrabold text-stone-900">
-            وصلت للحد الأقصى (٣ مجموعات نشطة)
+            وصلت للحد الأقصى (٣ رباعيات نشطة)
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-6 text-stone-600">
-            يسمح التطبيق بحد أقصى ٣ مجموعات نشطة في أيام مختلفة (مجموعة واحدة
-            في كل يوم). يمكنك إنشاء مجموعة جديدة بعد انتهاء إحدى مجموعاتك أو
-            مغادرتها/إلغائها.
+            يسمح التطبيق بحد أقصى ٣ رباعيات نشطة في أيام مختلفة (فردية أو ضمن مجموعة، بحد واحدة في كل يوم). يمكنك إنشاء رباعية جديدة بعد إتمام أو إلغاء إحدى رباعياتك الحالية.
           </p>
           <Link
             href="/my-group"
             className="mt-5 inline-flex min-h-[46px] items-center justify-center rounded-xl bg-emerald-800 px-6 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-900"
           >
-            عرض مجموعاتي النشطة
+            عرض رباعياتي النشطة
           </Link>
         </div>
       ) : (

@@ -583,7 +583,16 @@ export function localCreateGroup(
   if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
     throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
   }
-  if (!Number.isInteger(input.max_members) || input.max_members < 2 || input.max_members > 5) {
+  if (
+    input.visibility !== "public" &&
+    input.visibility !== "private" &&
+    input.visibility !== "solo"
+  ) {
+    throw new Error("نوع الرباعية غير صالح.");
+  }
+  const isSolo = input.visibility === "solo";
+  const resolvedMaxMembers = isSolo ? 1 : input.max_members;
+  if (!isSolo && (!Number.isInteger(resolvedMaxMembers) || resolvedMaxMembers < 2 || resolvedMaxMembers > 5)) {
     throw new Error("عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.");
   }
   if (!Number.isFinite(input.mosque_lat) || !Number.isFinite(input.mosque_lng)) {
@@ -606,7 +615,7 @@ export function localCreateGroup(
     mosque_osm_id: input.mosque_osm_id.trim(),
     mosque_lat: input.mosque_lat,
     mosque_lng: input.mosque_lng,
-    max_members: input.max_members,
+    max_members: resolvedMaxMembers,
     visibility: input.visibility,
     invite_code:
       input.visibility === "private" ? generateInviteCode(existingCodes) : null,
@@ -642,6 +651,9 @@ export function localJoinGroup(
   } else if (opts.groupId) {
     target = db.groups.find((g) => g.id === opts.groupId);
     if (!target) throw new Error("المجموعة غير موجودة.");
+    if (target.visibility === "solo") {
+      throw new Error("هذه رباعية فردية خاصة ولا يمكن الانضمام إليها.");
+    }
     if (target.visibility === "private") {
       throw new Error("هذه المجموعة مقفولة ولا يمكن الانضمام إليها إلا بكود الدعوة.");
     }
@@ -705,6 +717,17 @@ export function localUpdateGroup(
   }
   if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
     throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
+  }
+
+  if (group.visibility === "solo") {
+    group.prayer_time = input.prayer_time;
+    group.description = input.description?.trim() || null;
+    writeDb(db);
+    return group;
+  }
+
+  if (input.visibility !== "public" && input.visibility !== "private") {
+    throw new Error("نوع المجموعة غير صالح.");
   }
 
   const currentCount = db.members.filter((m) => m.group_id === groupId).length;
@@ -785,31 +808,35 @@ export function localCompleteGroup(userId: string, groupId: string): number {
   }
 
   group.status = "completed";
-  const groupMemberIds = new Set(
-    db.members.filter((m) => m.group_id === groupId).map((m) => m.user_id)
-  );
-
   let updated = 0;
-  for (const u of db.users) {
-    if (groupMemberIds.has(u.id)) {
-      u.completed_count = (u.completed_count ?? 0) + 1;
-      updated++;
-    }
-  }
 
-  db.notifications = db.notifications ?? [];
-  const now = new Date().toISOString();
-  for (const memberId of groupMemberIds) {
-    if (memberId === userId) continue;
-    db.notifications.push({
-      id: crypto.randomUUID(),
-      user_id: memberId,
-      group_id: groupId,
-      title: `تقبّل الله! تم إتمام رباعية ${group.mosque_name}`,
-      body: "تم تأكيد إتمام أعمال الرباعية وإغلاق المجموعة، وتمت إضافة +١ إلى رصيد رباعياتك.",
-      is_read: false,
-      created_at: now,
-    });
+  // Increment trust score (+1) and notify members ONLY for group Roba'eyas (not solo)
+  if (group.visibility !== "solo") {
+    const groupMemberIds = new Set(
+      db.members.filter((m) => m.group_id === groupId).map((m) => m.user_id)
+    );
+
+    for (const u of db.users) {
+      if (groupMemberIds.has(u.id)) {
+        u.completed_count = (u.completed_count ?? 0) + 1;
+        updated++;
+      }
+    }
+
+    db.notifications = db.notifications ?? [];
+    const now = new Date().toISOString();
+    for (const memberId of groupMemberIds) {
+      if (memberId === userId) continue;
+      db.notifications.push({
+        id: crypto.randomUUID(),
+        user_id: memberId,
+        group_id: groupId,
+        title: `تقبّل الله! تم إتمام رباعية ${group.mosque_name}`,
+        body: "تم تأكيد إتمام أعمال الرباعية وإغلاق المجموعة، وتمت إضافة +١ إلى رصيد رباعياتك.",
+        is_read: false,
+        created_at: now,
+      });
+    }
   }
 
   writeDb(db);

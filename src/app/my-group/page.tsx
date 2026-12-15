@@ -9,6 +9,7 @@ import {
   Globe,
   Lock,
   PlusCircle,
+  User,
   Users,
 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
@@ -19,7 +20,7 @@ import type { ActiveGroupSummary } from "@/types/database";
 import { formatArabicDate, formatPrayerTime } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "مجموعاتي النشطة",
+  title: "رباعياتي النشطة",
   robots: { index: false, follow: false },
 };
 
@@ -48,10 +49,10 @@ export default async function MyGroupPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-            مجموعاتي النشطة ({activeGroups.length} / 3)
+            رباعياتي النشطة ({activeGroups.length} / 3)
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            يمكنك الانضمام أو إنشاء مجموعة واحدة في كل يوم، بحد أقصى ٣ مجموعات نشطة في أيام مختلفة
+            يمكنك تسجيل رباعية واحدة في كل يوم (فردية أو ضمن مجموعة)، بحد أقصى ٣ رباعيات نشطة في أيام مختلفة
           </p>
         </div>
 
@@ -61,7 +62,7 @@ export default async function MyGroupPage() {
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-900"
           >
             <PlusCircle className="h-4 w-4" />
-            <span>إنشاء مجموعة ليوم آخر</span>
+            <span>إنشاء رباعية ليوم آخر</span>
           </Link>
         )}
       </div>
@@ -72,11 +73,10 @@ export default async function MyGroupPage() {
             <Users className="h-8 w-8" />
           </div>
           <h2 className="mt-4 text-xl font-extrabold text-emerald-950">
-            ليس لديك مجموعات نشطة حالياً
+            ليس لديك رباعيات نشطة حالياً
           </h2>
           <p className="mt-2 max-w-sm text-sm leading-6 text-stone-500">
-            يمكنك البحث عن أقرب مجموعة مفتوحة للانضمام إليها، أو إنشاء مجموعتك
-            الخاصة ليوم محدد (مفتوحة أو مقفولة بكود دعوة).
+            يمكنك البحث عن أقرب مجموعة مفتوحة للانضمام إليها، أو إنشاء مجموعة جديدة أو رباعية فردية خاصة بك ليوم محدد.
           </p>
 
           <div className="mt-6 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
@@ -112,25 +112,34 @@ export default async function MyGroupPage() {
                   </span>
 
                   <div className="flex items-center gap-1.5">
-                    {g.role === "creator" && (
+                    {g.visibility === "solo" ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                        <Crown className="h-3 w-3" />
-                        <span>منشئ</span>
+                        <User className="h-3 w-3" />
+                        <span>فردية</span>
                       </span>
+                    ) : (
+                      <>
+                        {g.role === "creator" && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                            <Crown className="h-3 w-3" />
+                            <span>منشئ</span>
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
+                          {g.visibility === "private" ? (
+                            <>
+                              <Lock className="h-3 w-3 text-amber-600" />
+                              <span>مقفولة</span>
+                            </>
+                          ) : (
+                            <>
+                              <Globe className="h-3 w-3 text-emerald-700" />
+                              <span>مفتوحة</span>
+                            </>
+                          )}
+                        </span>
+                      </>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
-                      {g.visibility === "private" ? (
-                        <>
-                          <Lock className="h-3 w-3 text-amber-600" />
-                          <span>مقفولة</span>
-                        </>
-                      ) : (
-                        <>
-                          <Globe className="h-3 w-3 text-emerald-700" />
-                          <span>مفتوحة</span>
-                        </>
-                      )}
-                    </span>
                   </div>
                 </div>
 
@@ -152,14 +161,23 @@ export default async function MyGroupPage() {
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700">
-                  <Users className="h-4 w-4 text-emerald-700" />
-                  <span>
-                    {g.member_count} / {g.max_members} أفراد
+                {g.visibility === "solo" ? (
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-stone-600">
+                    <User className="h-4 w-4 text-amber-600" />
+                    <span>رباعية فردية خاصة بك</span>
                   </span>
-                </span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700">
+                    <Users className="h-4 w-4 text-emerald-700" />
+                    <span>
+                      {g.member_count} / {g.max_members} أفراد
+                    </span>
+                  </span>
+                )}
                 <span className="text-xs font-bold text-emerald-800">
-                  فتح التفاصيل والتنسيق ←
+                  {g.visibility === "solo"
+                    ? "متابعة الأعمال ←"
+                    : "فتح التفاصيل والتنسيق ←"}
                 </span>
               </div>
             </Link>

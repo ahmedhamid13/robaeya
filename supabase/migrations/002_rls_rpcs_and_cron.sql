@@ -252,6 +252,7 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_same_day_group uuid;
   v_active_count int;
+  v_max_members smallint;
   v_invite_code text := NULL;
   v_group public.groups;
   v_attempts int := 0;
@@ -282,10 +283,10 @@ BEGIN
   LIMIT 1;
 
   IF v_same_day_group IS NOT NULL THEN
-    RAISE EXCEPTION 'لديك مجموعة نشطة بالفعل في نفس هذا اليوم. يمكنك اختيار يوم آخر.';
+    RAISE EXCEPTION 'لديك رباعية نشطة بالفعل في نفس هذا اليوم. يمكنك اختيار يوم آخر.';
   END IF;
 
-  -- Check max 3 active groups total across different days
+  -- Check max 3 active groups/solos total across different days
   SELECT count(*) INTO v_active_count
   FROM public.groups g
   JOIN public.group_members gm ON gm.group_id = g.id
@@ -294,19 +295,24 @@ BEGIN
     AND g.event_date >= public.robaeya_today();
 
   IF v_active_count >= 3 THEN
-    RAISE EXCEPTION 'وصلت للحد الأقصى وهو ٣ مجموعات نشطة في أيام مختلفة.';
+    RAISE EXCEPTION 'وصلت للحد الأقصى وهو ٣ رباعيات نشطة في أيام مختلفة.';
   END IF;
 
   IF p_prayer_time NOT IN ('dhuhr', 'asr') THEN
     RAISE EXCEPTION 'ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.';
   END IF;
 
-  IF p_max_members < 2 OR p_max_members > 5 THEN
-    RAISE EXCEPTION 'عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.';
+  IF p_visibility NOT IN ('public', 'private', 'solo') THEN
+    RAISE EXCEPTION 'نوع الرباعية غير صالح.';
   END IF;
 
-  IF p_visibility NOT IN ('public', 'private') THEN
-    RAISE EXCEPTION 'نوع المجموعة غير صالح.';
+  IF p_visibility = 'solo' THEN
+    v_max_members := 1;
+  ELSE
+    IF p_max_members < 2 OR p_max_members > 5 THEN
+      RAISE EXCEPTION 'عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.';
+    END IF;
+    v_max_members := p_max_members;
   END IF;
 
   IF trim(COALESCE(p_mosque_name, '')) = '' OR trim(COALESCE(p_mosque_osm_id, '')) = '' THEN
@@ -353,7 +359,7 @@ BEGIN
     p_mosque_lat,
     p_mosque_lng,
     ST_SetSRID(ST_MakePoint(p_mosque_lng, p_mosque_lat), 4326)::geography,
-    p_max_members,
+    v_max_members,
     p_visibility,
     v_invite_code,
     NULLIF(trim(COALESCE(p_description, '')), ''),
@@ -419,6 +425,10 @@ BEGIN
 
     IF v_target.id IS NULL THEN
       RAISE EXCEPTION 'المجموعة غير موجودة.';
+    END IF;
+
+    IF v_target.visibility = 'solo' THEN
+      RAISE EXCEPTION 'هذه رباعية فردية خاصة ولا يمكن الانضمام إليها.';
     END IF;
 
     IF v_target.visibility = 'private' THEN
@@ -580,6 +590,17 @@ BEGIN
     RAISE EXCEPTION 'ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.';
   END IF;
 
+  IF v_group.visibility = 'solo' THEN
+    UPDATE public.groups
+    SET
+      prayer_time = p_prayer_time,
+      description = NULLIF(trim(COALESCE(p_description, '')), '')
+    WHERE id = p_group_id
+    RETURNING * INTO v_group;
+
+    RETURN v_group;
+  END IF;
+
   IF p_visibility NOT IN ('public', 'private') THEN
     RAISE EXCEPTION 'نوع المجموعة غير صالح.';
   END IF;
@@ -675,25 +696,26 @@ BEGIN
   SET status = 'completed'
   WHERE id = p_group_id;
 
-  -- Increment trust score (+1) for all current group members (including creator)
-  UPDATE public.profiles p
-  SET completed_count = p.completed_count + 1
-  FROM public.group_members gm
-  WHERE gm.group_id = p_group_id
-    AND gm.user_id = p.id;
+  -- Increment trust score (+1) and notify members ONLY for group Roba'eyas (not solo)
+  IF v_group.visibility <> 'solo' THEN
+    UPDATE public.profiles p
+    SET completed_count = p.completed_count + 1
+    FROM public.group_members gm
+    WHERE gm.group_id = p_group_id
+      AND gm.user_id = p.id;
 
-  GET DIAGNOSTICS v_updated_members = ROW_COUNT;
+    GET DIAGNOSTICS v_updated_members = ROW_COUNT;
 
-  -- Notify other members
-  INSERT INTO public.notifications (user_id, group_id, title, body)
-  SELECT
-    gm.user_id,
-    p_group_id,
-    'تقبّل الله! تم إتمام رباعية ' || v_group.mosque_name,
-    'تم تأكيد إتمام أعمال الرباعية وإغلاق المجموعة، وتمت إضافة +١ إلى رصيد رباعياتك.'
-  FROM public.group_members gm
-  WHERE gm.group_id = p_group_id
-    AND gm.user_id <> v_user_id;
+    INSERT INTO public.notifications (user_id, group_id, title, body)
+    SELECT
+      gm.user_id,
+      p_group_id,
+      'تقبّل الله! تم إتمام رباعية ' || v_group.mosque_name,
+      'تم تأكيد إتمام أعمال الرباعية وإغلاق المجموعة، وتمت إضافة +١ إلى رصيد رباعياتك.'
+    FROM public.group_members gm
+    WHERE gm.group_id = p_group_id
+      AND gm.user_id <> v_user_id;
+  END IF;
 
   RETURN v_updated_members;
 END;

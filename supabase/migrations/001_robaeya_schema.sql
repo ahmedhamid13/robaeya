@@ -84,12 +84,16 @@ CREATE TABLE IF NOT EXISTS public.groups (
   mosque_lat double precision NOT NULL CHECK (mosque_lat BETWEEN -90 AND 90),
   mosque_lng double precision NOT NULL CHECK (mosque_lng BETWEEN -180 AND 180),
   location geography(Point, 4326) NOT NULL,
-  max_members smallint NOT NULL DEFAULT 5 CHECK (max_members BETWEEN 2 AND 5),
-  visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+  max_members smallint NOT NULL DEFAULT 5 CHECK (max_members BETWEEN 1 AND 5),
+  visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private', 'solo')),
   invite_code text UNIQUE,
   description text CHECK (description IS NULL OR char_length(description) <= 1000),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT groups_visibility_members_check CHECK (
+    (visibility = 'solo' AND max_members = 1 AND invite_code IS NULL)
+    OR (visibility IN ('public', 'private') AND max_members BETWEEN 2 AND 5)
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_groups_location ON public.groups USING GIST (location);

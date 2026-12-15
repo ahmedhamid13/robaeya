@@ -12,6 +12,7 @@ import {
   Lock,
   MapPin,
   Sparkles,
+  User,
   Users,
   X,
 } from "lucide-react";
@@ -63,13 +64,17 @@ export function CreateGroupForm({
     return todayISO;
   };
 
+  const [mode, setMode] = useState<"group" | "solo">("group");
   const [eventDate, setEventDate] = useState(getInitialDate);
   const [prayerTime, setPrayerTime] = useState<PrayerTime>("dhuhr");
   const [selectedMosque, setSelectedMosque] = useState<MosqueOption | null>(
     null
   );
   const [maxMembers, setMaxMembers] = useState<number>(5);
-  const [visibility, setVisibility] = useState<GroupVisibility>("public");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const isSolo = mode === "solo";
+  const effectiveVisibility: GroupVisibility = isSolo ? "solo" : visibility;
+  const effectiveMaxMembers = isSolo ? 1 : maxMembers;
   const [description, setDescription] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -116,8 +121,8 @@ export function CreateGroupForm({
             mosque_osm_id: selectedMosque.osmId,
             mosque_lat: selectedMosque.lat,
             mosque_lng: selectedMosque.lng,
-            max_members: maxMembers,
-            visibility,
+            max_members: effectiveMaxMembers,
+            visibility: effectiveVisibility,
             description: description.trim() || null,
           }),
         });
@@ -126,12 +131,11 @@ export function CreateGroupForm({
           error?: string;
         };
         if (!res.ok || !data.group) {
-          setError(data.error ?? "تعذر إنشاء المجموعة.");
+          setError(data.error ?? "تعذر إنشاء الرباعية.");
           setConfirmOpen(false);
           return;
         }
         router.push(`/groups/${data.group.id}`);
-        router.refresh();
         return;
       }
 
@@ -146,8 +150,8 @@ export function CreateGroupForm({
           p_mosque_osm_id: selectedMosque.osmId,
           p_mosque_lat: selectedMosque.lat,
           p_mosque_lng: selectedMosque.lng,
-          p_max_members: maxMembers,
-          p_visibility: visibility,
+          p_max_members: effectiveMaxMembers,
+          p_visibility: effectiveVisibility,
           p_description: description.trim() || null,
         }
       );
@@ -174,6 +178,65 @@ export function CreateGroupForm({
 
   return (
     <>
+    {/* Mode Selector: Group vs Solo */}
+    <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <button
+        type="button"
+        onClick={() => setMode("group")}
+        className={`flex items-start gap-3.5 rounded-2xl border p-4 text-right transition ${
+          !isSolo
+            ? "border-emerald-700 bg-emerald-50/90 ring-2 ring-emerald-700/20"
+            : "border-stone-200/90 bg-white hover:bg-stone-50"
+        }`}
+      >
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+            !isSolo
+              ? "bg-emerald-800 text-white"
+              : "bg-stone-100 text-stone-500"
+          }`}
+        >
+          <Users className="h-5 w-5" />
+        </div>
+        <div>
+          <p className="text-sm font-extrabold text-emerald-950">
+            مجموعة رباعية
+          </p>
+          <p className="mt-0.5 text-xs leading-5 text-stone-500">
+            من ٢ إلى ٥ أفراد — مفتوحة للقريبين أو مقفولة بكود دعوة مع رصيد موثوقية
+          </p>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setMode("solo")}
+        className={`flex items-start gap-3.5 rounded-2xl border p-4 text-right transition ${
+          isSolo
+            ? "border-amber-600 bg-amber-50/90 ring-2 ring-amber-600/20"
+            : "border-stone-200/90 bg-white hover:bg-stone-50"
+        }`}
+      >
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+            isSolo
+              ? "bg-amber-600 text-white"
+              : "bg-stone-100 text-stone-500"
+          }`}
+        >
+          <User className="h-5 w-5" />
+        </div>
+        <div>
+          <p className="text-sm font-extrabold text-emerald-950">
+            رباعية فردية (خاصة بك)
+          </p>
+          <p className="mt-0.5 text-xs leading-5 text-stone-500">
+            لك وحدك — لا تظهر للآخرين وتُحسب ضمن حدك اليومي (١ باليوم / ٣ كحد أقصى)
+          </p>
+        </div>
+      </button>
+    </div>
+
     <form
       onSubmit={handleRequestConfirm}
       className="grid grid-cols-1 gap-6 lg:grid-cols-12"
@@ -196,10 +259,10 @@ export function CreateGroupForm({
         />
       </div>
 
-      {/* Group Details Column */}
+      {/* Group / Solo Details Column */}
       <div className="space-y-5 rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-6 lg:col-span-5">
         <h2 className="text-base font-extrabold text-emerald-950">
-          ٢. تفاصيل المجموعة
+          {isSolo ? "٢. تفاصيل رباعيتك الفردية" : "٢. تفاصيل المجموعة"}
         </h2>
 
         {/* Date */}
@@ -260,62 +323,65 @@ export function CreateGroupForm({
           </div>
         </div>
 
-        {/* Max Members: 2..5 */}
-        <div>
-          <span className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-stone-700">
-            <Users className="h-4 w-4 text-emerald-700" />
-            <span>الحد الأقصى للأفراد (بحد أقصى ٥)</span>
-          </span>
-          <div className="grid grid-cols-4 gap-2">
-            {[2, 3, 4, 5].map((num) => (
-              <button
-                key={num}
-                type="button"
-                onClick={() => setMaxMembers(num)}
-                className={`min-h-[46px] rounded-xl border text-sm font-extrabold transition ${
-                  maxMembers === num
-                    ? "border-emerald-800 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/20"
-                    : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
-                }`}
-              >
-                {num}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Max Members & Visibility (Group mode only) */}
+        {!isSolo && (
+          <>
+            <div>
+              <span className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-stone-700">
+                <Users className="h-4 w-4 text-emerald-700" />
+                <span>الحد الأقصى للأفراد (بحد أقصى ٥)</span>
+              </span>
+              <div className="grid grid-cols-4 gap-2">
+                {[2, 3, 4, 5].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setMaxMembers(num)}
+                    className={`min-h-[46px] rounded-xl border text-sm font-extrabold transition ${
+                      maxMembers === num
+                        ? "border-emerald-800 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-700/20"
+                        : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    {num}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        {/* Visibility: Public or Private */}
-        <div>
-          <span className="mb-1.5 block text-sm font-bold text-stone-700">
-            نوع المجموعة
-          </span>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setVisibility("public")}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-xs font-bold transition ${
-                visibility === "public"
-                  ? "border-emerald-800 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-700/20"
-                  : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
-              }`}
-            >
-              <Globe className="h-4 w-4 text-emerald-700" />
-              <span>مفتوحة للقريبين</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setVisibility("private")}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-xs font-bold transition ${
-                visibility === "private"
-                  ? "border-amber-600 bg-amber-50 text-amber-950 ring-2 ring-amber-600/20"
-                  : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
-              }`}
-            >
-              <Lock className="h-4 w-4 text-amber-600" />
-              <span>مقفولة بكود دعوة</span>
-            </button>
-          </div>
-        </div>
+            <div>
+              <span className="mb-1.5 block text-sm font-bold text-stone-700">
+                نوع المجموعة
+              </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setVisibility("public")}
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-xs font-bold transition ${
+                    visibility === "public"
+                      ? "border-emerald-800 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-700/20"
+                      : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                  }`}
+                >
+                  <Globe className="h-4 w-4 text-emerald-700" />
+                  <span>مفتوحة للقريبين</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibility("private")}
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-xs font-bold transition ${
+                    visibility === "private"
+                      ? "border-amber-600 bg-amber-50 text-amber-950 ring-2 ring-amber-600/20"
+                      : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                  }`}
+                >
+                  <Lock className="h-4 w-4 text-amber-600" />
+                  <span>مقفولة بكود دعوة</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Description for the rest of Roba'eya */}
         <div>
@@ -324,7 +390,11 @@ export function CreateGroupForm({
             className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-stone-700"
           >
             <Sparkles className="h-4 w-4 text-amber-600" />
-            <span>خطة باقي الرباعية (اختياري)</span>
+            <span>
+              {isSolo
+                ? "ملاحظاتك وخطتك الشخصية (اختياري)"
+                : "خطة باقي الرباعية (اختياري)"}
+            </span>
           </label>
           <textarea
             id="description"
@@ -332,7 +402,11 @@ export function CreateGroupForm({
             maxLength={1000}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="مثال: نتجمع قبل الصلاة بـ ١٠ دقائق عند الباب الرئيسي، وبعد الجنازة نوزع وجبات إطعام قريبة ثم نزور مريضاً في المستشفى القريب..."
+            placeholder={
+              isSolo
+                ? "مثال: أبدأ بالصيام ثم صلاة الجنازة في المسجد، بعدها إطعام مسكين في الحي ثم زيارة مريض..."
+                : "مثال: نتجمع قبل الصلاة بـ ١٠ دقائق عند الباب الرئيسي، وبعد الجنازة نوزع وجبات إطعام قريبة ثم نزور مريضاً في المستشفى القريب..."
+            }
             className="w-full rounded-xl border border-stone-300 bg-white p-3.5 text-sm leading-6 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
           />
         </div>
@@ -348,7 +422,11 @@ export function CreateGroupForm({
           disabled={submitting}
           className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-900 disabled:opacity-60"
         >
-          <span>مراجعة وتأكيد إنشاء المجموعة</span>
+          <span>
+            {isSolo
+              ? "مراجعة وتأكيد الرباعية الفردية"
+              : "مراجعة وتأكيد إنشاء المجموعة"}
+          </span>
         </button>
       </div>
     </form>
@@ -365,7 +443,7 @@ export function CreateGroupForm({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-emerald-700" />
               <h3 className="text-base font-extrabold text-emerald-950">
-                تأكيد إنشاء المجموعة
+                {isSolo ? "تأكيد إنشاء رباعية فردية" : "تأكيد إنشاء المجموعة"}
               </h3>
             </div>
             <button
@@ -403,23 +481,32 @@ export function CreateGroupForm({
                 <Clock className="h-3.5 w-3.5" />
                 <span>{formatPrayerTime(prayerTime)}</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-stone-700 ring-1 ring-stone-200">
-                <Users className="h-3.5 w-3.5 text-emerald-700" />
-                <span>حتى {maxMembers} أفراد</span>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-stone-700 ring-1 ring-stone-200">
-                {visibility === "private" ? (
-                  <>
-                    <Lock className="h-3.5 w-3.5 text-amber-600" />
-                    <span>مقفولة بكود</span>
-                  </>
-                ) : (
-                  <>
-                    <Globe className="h-3.5 w-3.5 text-emerald-700" />
-                    <span>مفتوحة</span>
-                  </>
-                )}
-              </span>
+              {isSolo ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-amber-900 ring-1 ring-amber-200/70">
+                  <User className="h-3.5 w-3.5 text-amber-600" />
+                  <span>رباعية فردية خاصة بك</span>
+                </span>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-stone-700 ring-1 ring-stone-200">
+                    <Users className="h-3.5 w-3.5 text-emerald-700" />
+                    <span>حتى {maxMembers} أفراد</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-stone-700 ring-1 ring-stone-200">
+                    {visibility === "private" ? (
+                      <>
+                        <Lock className="h-3.5 w-3.5 text-amber-600" />
+                        <span>مقفولة بكود</span>
+                      </>
+                    ) : (
+                      <>
+                        <Globe className="h-3.5 w-3.5 text-emerald-700" />
+                        <span>مفتوحة</span>
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
             </div>
 
             {description.trim() && (
@@ -430,7 +517,7 @@ export function CreateGroupForm({
           </div>
 
           <p className="mt-3 text-xs leading-5 text-stone-500">
-            ملاحظة: يمكنك الانضمام أو إنشاء مجموعة واحدة فقط في كل يوم (وبحد أقصى ٣ مجموعات نشطة في أيام مختلفة).
+            ملاحظة: يمكنك تسجيل رباعية واحدة فقط في كل يوم — فردية أو ضمن مجموعة (وبحد أقصى ٣ رباعيات نشطة في أيام مختلفة).
           </p>
 
           <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
@@ -441,7 +528,9 @@ export function CreateGroupForm({
               className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-emerald-900 disabled:opacity-60"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>تأكيد وإنشاء المجموعة</span>
+              <span>
+                {isSolo ? "تأكيد وإنشاء الرباعية الفردية" : "تأكيد وإنشاء المجموعة"}
+              </span>
             </button>
             <button
               type="button"
