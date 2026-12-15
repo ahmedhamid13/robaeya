@@ -11,6 +11,7 @@ import {
   localLeaveOrCancelGroup,
   localRequestJoinGroup,
   localRespondJoinRequest,
+  localSubmitMemberRating,
   localUpdateGroup,
 } from "@/lib/local-store";
 import type { GroupVisibility, JoinMode, PrayerTime } from "@/types/database";
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
         | "requestJoin"
         | "cancelJoinRequest"
         | "respondJoinRequest"
+        | "rateMember"
         | "leaveOrCancel"
         | "completeGroup"
         | "updateGroup"
@@ -54,6 +56,9 @@ export async function POST(request: Request) {
       groupId?: string | null;
       requestId?: string;
       decision?: "approve" | "reject";
+      rateeId?: string;
+      rating?: number;
+      isAnonymous?: boolean;
       inviteCode?: string | null;
       commentBody?: string;
       commentId?: string;
@@ -104,6 +109,21 @@ export async function POST(request: Request) {
         body.decision
       );
       return NextResponse.json({ result });
+    }
+
+    if (
+      body.action === "rateMember" &&
+      body.groupId &&
+      body.rateeId
+    ) {
+      const ratingId = localSubmitMemberRating(
+        user.id,
+        body.groupId,
+        body.rateeId,
+        Number(body.rating),
+        Boolean(body.isAnonymous)
+      );
+      return NextResponse.json({ ratingId });
     }
 
     if (body.action === "completeGroup" && body.groupId) {

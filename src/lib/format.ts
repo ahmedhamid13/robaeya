@@ -97,6 +97,25 @@ export function formatCompletedScore(count: number): string {
   return `أتمّ ${count} رباعية`;
 }
 
+export function formatRatingSummary(
+  ratingSum: number | undefined,
+  ratingCount: number | undefined
+): { avg: string; countLabel: string } | null {
+  const count = Number(ratingCount ?? 0);
+  const sum = Number(ratingSum ?? 0);
+  if (count <= 0 || sum <= 0) return null;
+  const avg = (sum / count).toFixed(1);
+  const countLabel =
+    count === 1
+      ? "تقييم واحد"
+      : count === 2
+        ? "تقييمان"
+        : count >= 3 && count <= 10
+          ? `${count} تقييمات`
+          : `${count} تقييم`;
+  return { avg, countLabel };
+}
+
 export function formatDistanceKm(km: number): string {
   if (km < 1) {
     return `${Math.max(50, Math.round(km * 1000))} م`;

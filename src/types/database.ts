@@ -11,6 +11,8 @@ export interface Profile {
   country_code: string;
   phone?: string | null;
   completed_count: number;
+  rating_sum?: number;
+  rating_count?: number;
   avatar_url: string | null;
   created_at: string;
 }
@@ -39,6 +41,8 @@ export interface NearbyGroupItem {
   creator_id: string;
   creator_name: string;
   creator_completed_count: number;
+  creator_rating_avg?: number;
+  creator_rating_count?: number;
   event_date: string;
   prayer_time: PrayerTime;
   mosque_name: string;
@@ -62,6 +66,8 @@ export interface GroupMemberWithProfile {
     id: string;
     full_name: string;
     completed_count?: number;
+    rating_sum?: number;
+    rating_count?: number;
     phone?: string | null;
     avatar_url: string | null;
   } | null;
@@ -77,6 +83,8 @@ export interface GroupCommentWithProfile {
     id: string;
     full_name: string;
     completed_count?: number;
+    rating_sum?: number;
+    rating_count?: number;
     phone?: string | null;
     avatar_url: string | null;
   } | null;
@@ -122,6 +130,8 @@ export interface GroupJoinRequestWithProfile {
     id: string;
     full_name: string;
     completed_count?: number;
+    rating_sum?: number;
+    rating_count?: number;
     phone?: string | null;
     avatar_url: string | null;
   } | null;
@@ -140,4 +150,19 @@ export interface MyJoinRequestItem {
     prayer_time: PrayerTime;
     status: GroupStatus;
   } | null;
+}
+
+export interface GroupMySubmittedRating {
+  ratee_id: string;
+  rating: number;
+  is_anonymous: boolean;
+  created_at: string;
+}
+
+export interface GroupReceivedRating {
+  id: string;
+  rating: number;
+  is_anonymous: boolean;
+  rater_name: string | null;
+  created_at: string;
 }

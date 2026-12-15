@@ -21,6 +21,7 @@ import {
   Pencil,
   Phone,
   Share2,
+  Star,
   User,
   UserCheck,
   UserPlus,
@@ -31,6 +32,7 @@ import {
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
 import { GroupComments } from "@/components/groups/GroupComments";
+import { MemberRatingsCard } from "@/components/groups/MemberRatingsCard";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 
 const MosqueLocationMap = dynamic(
@@ -49,6 +51,8 @@ import type {
   GroupCommentWithProfile,
   GroupJoinRequestWithProfile,
   GroupMemberWithProfile,
+  GroupMySubmittedRating,
+  GroupReceivedRating,
   GroupVisibility,
   JoinMode,
   JoinRequestStatus,
@@ -59,7 +63,9 @@ import {
   formatArabicDate,
   formatCompletedScore,
   formatPrayerTime,
+  formatRatingSummary,
   formatRelativeTime,
+  getCairoTodayISO,
   isGroupDateActive,
   translateError,
 } from "@/lib/format";
@@ -70,6 +76,8 @@ interface GroupDetailClientProps {
   initialComments: GroupCommentWithProfile[];
   pendingRequests?: GroupJoinRequestWithProfile[];
   myJoinRequestStatus?: JoinRequestStatus | null;
+  mySubmittedRatings?: GroupMySubmittedRating[];
+  receivedRatings?: GroupReceivedRating[];
   currentUserId: string | null;
   currentUserName: string;
   userActiveGroups: { id: string; event_date: string }[];
@@ -88,6 +96,8 @@ export function GroupDetailClient({
   initialComments,
   pendingRequests = [],
   myJoinRequestStatus = null,
+  mySubmittedRatings = [],
+  receivedRatings = [],
   currentUserId,
   currentUserName,
   userActiveGroups,
@@ -238,6 +248,10 @@ export function GroupDetailClient({
   const isApprovalMode =
     group.visibility === "public" && group.join_mode === "approval";
   const isActive = isGroupDateActive(group.event_date, group.status);
+  const isFinishedForRating =
+    !isSolo &&
+    (group.status === "completed" ||
+      (group.status === "active" && group.event_date < getCairoTodayISO()));
   const isMember = Boolean(
     currentUserId && members.some((m) => m.user_id === currentUserId)
   );
@@ -984,6 +998,10 @@ export function GroupDetailClient({
               {members.map((member) => {
                 const name = member.profile?.full_name ?? "عضو رباعية";
                 const score = member.profile?.completed_count ?? 0;
+                const memberRating = formatRatingSummary(
+                  member.profile?.rating_sum,
+                  member.profile?.rating_count
+                );
                 return (
                   <div
                     key={member.user_id}
@@ -997,11 +1015,21 @@ export function GroupDetailClient({
                         <span className="block truncate text-sm font-bold text-stone-800">
                           {name}
                         </span>
-                        {score > 0 && (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
-                            <Award className="h-3 w-3 shrink-0 text-amber-600" />
-                            <span>{formatCompletedScore(score)}</span>
-                          </span>
+                        {(score > 0 || memberRating) && (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700">
+                            {score > 0 && (
+                              <span className="inline-flex items-center gap-1">
+                                <Award className="h-3 w-3 shrink-0 text-amber-600" />
+                                <span>{formatCompletedScore(score)}</span>
+                              </span>
+                            )}
+                            {memberRating && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                                <span dir="ltr">{memberRating.avg}</span>
+                              </span>
+                            )}
+                          </div>
                         )}
                         {isMember && member.profile?.phone && (
                           <a
@@ -1042,6 +1070,17 @@ export function GroupDetailClient({
             </div>
           )}
         </div>
+        )}
+
+        {/* Post-Group 5-Star Member Ratings Card (Members only, after group finishes) */}
+        {isMember && currentUserId && isFinishedForRating && (
+          <MemberRatingsCard
+            groupId={group.id}
+            currentUserId={currentUserId}
+            members={members}
+            mySubmittedRatings={mySubmittedRatings}
+            receivedRatings={receivedRatings}
+          />
         )}
 
         {/* Interactive 4 Deeds Tracker Card (Members only — hidden for guests & non-members) */}

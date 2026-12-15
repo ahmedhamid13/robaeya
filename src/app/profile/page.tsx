@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Award, Mail, Users } from "lucide-react";
+import { Award, Mail, Star, Users } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
-import { formatCompletedScore } from "@/lib/format";
+import { formatCompletedScore, formatRatingSummary } from "@/lib/format";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetActiveGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
@@ -23,6 +23,8 @@ export default async function ProfilePage() {
   let countryCode = "EG";
   let phone: string | null = null;
   let completedCount = 0;
+  let ratingSum = 0;
+  let ratingCount = 0;
   let activeGroupCount = 0;
 
   if (IS_LOCAL_MODE) {
@@ -34,6 +36,8 @@ export default async function ProfilePage() {
     countryCode = localUser.country_code || "EG";
     phone = localUser.phone ?? null;
     completedCount = localUser.completed_count ?? 0;
+    ratingSum = localUser.rating_sum ?? 0;
+    ratingCount = localUser.rating_count ?? 0;
     activeGroupCount = localGetActiveGroups(localUser.id).length;
   } else {
     const supabase = await createClient();
@@ -45,7 +49,9 @@ export default async function ProfilePage() {
     const [{ data: profile }, { data: activeData }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("full_name, country_code, phone, completed_count, avatar_url")
+        .select(
+          "full_name, country_code, phone, completed_count, rating_sum, rating_count, avatar_url"
+        )
         .eq("id", user.id)
         .maybeSingle(),
       supabase.rpc("get_my_active_groups"),
@@ -61,8 +67,12 @@ export default async function ProfilePage() {
     countryCode = profile?.country_code || "EG";
     phone = (profile?.phone as string | null | undefined) ?? null;
     completedCount = Number(profile?.completed_count ?? 0);
+    ratingSum = Number(profile?.rating_sum ?? 0);
+    ratingCount = Number(profile?.rating_count ?? 0);
     activeGroupCount = ((activeData as ActiveGroupSummary[] | null) ?? []).length;
   }
+
+  const ratingSummary = formatRatingSummary(ratingSum, ratingCount);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6 md:py-10">
@@ -89,20 +99,40 @@ export default async function ProfilePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
-            <Award className="h-5 w-5" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+              <Award className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-stone-600">رصيد الموثوقية</p>
+              <p className="text-sm font-extrabold text-amber-950">
+                {completedCount > 0
+                  ? formatCompletedScore(completedCount)
+                  : "٠ رباعيات مكتملة"}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-extrabold text-amber-950">
-              رصيد الموثوقية:{" "}
-              <span className="text-amber-700">
-                {completedCount > 0 ? formatCompletedScore(completedCount) : "٠ رباعيات مكتملة"}
-              </span>
-            </p>
-            <p className="mt-0.5 text-xs text-stone-600">
-              يزداد رصيدك تلقائياً عند إتمام كل مجموعة رباعية ويظهر كعلامة ثقة عند فتح أو دخول مجموعات جديدة.
-            </p>
+
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-amber-300">
+              <Star className="h-5 w-5 fill-amber-300" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-stone-600">التقييم العام</p>
+              {ratingSummary ? (
+                <p className="text-sm font-extrabold text-amber-950">
+                  <span dir="ltr">{ratingSummary.avg} / 5</span>{" "}
+                  <span className="text-xs font-semibold text-stone-600">
+                    ({ratingSummary.countLabel})
+                  </span>
+                </p>
+              ) : (
+                <p className="text-sm font-extrabold text-stone-700">
+                  لا توجد تقييمات بعد
+                </p>
+              )}
+            </div>
           </div>
         </div>
 

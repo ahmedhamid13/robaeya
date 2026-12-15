@@ -17,6 +17,8 @@ import type {
   GroupCommentWithProfile,
   GroupJoinRequestWithProfile,
   GroupMemberWithProfile,
+  GroupMySubmittedRating,
+  GroupReceivedRating,
   JoinRequestStatus,
   PrayerTime,
   RobaeyaGroup,
@@ -104,6 +106,8 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
           initialComments={detail.comments}
           pendingRequests={detail.pendingRequests}
           myJoinRequestStatus={detail.myJoinRequestStatus}
+          mySubmittedRatings={detail.mySubmittedRatings}
+          receivedRatings={detail.receivedRatings}
           currentUserId={localUser?.id ?? null}
           currentUserName={localUser?.full_name ?? "مستخدم رباعية"}
           userActiveGroups={userActiveGroups}
@@ -126,7 +130,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
     supabase
       .from("group_members")
       .select(
-        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, phone, avatar_url)"
+        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, phone, avatar_url)"
       )
       .eq("group_id", id)
       .order("joined_at", { ascending: true }),
@@ -154,6 +158,8 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
             id: rawProfile.id as string,
             full_name: rawProfile.full_name as string,
             completed_count: Number(rawProfile.completed_count ?? 0),
+            rating_sum: Number(rawProfile.rating_sum ?? 0),
+            rating_count: Number(rawProfile.rating_count ?? 0),
             phone: isMember
               ? ((rawProfile.phone as string | null | undefined) ?? null)
               : null,
@@ -170,51 +176,91 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
   let initialComments: GroupCommentWithProfile[] = [];
   let pendingRequests: GroupJoinRequestWithProfile[] = [];
   let myJoinRequestStatus: JoinRequestStatus | null = null;
+  const mySubmittedRatings: GroupMySubmittedRating[] = [];
+  const receivedRatings: GroupReceivedRating[] = [];
   let userActiveGroups: { id: string; event_date: string }[] = [];
   let currentUserName = currentMember?.profile?.full_name ?? "مستخدم رباعية";
   const isCreator = Boolean(user && group.creator_id === user.id);
 
   if (user) {
-    const [commentsRes, activeRes, profileRes, creatorReqRes, myReqRes] =
-      await Promise.all([
-        isMember
-          ? supabase
-              .from("group_comments")
-              .select(
-                "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
-              )
-              .eq("group_id", id)
-              .order("created_at", { ascending: true })
-          : Promise.resolve({ data: null }),
-        supabase.rpc("get_my_active_groups"),
-        isMember
-          ? Promise.resolve({ data: null })
-          : supabase
-              .from("profiles")
-              .select("full_name")
-              .eq("id", user.id)
-              .maybeSingle(),
-        isCreator
-          ? supabase
-              .from("group_join_requests")
-              .select(
-                "id, group_id, user_id, status, created_at, profile:profiles(id, full_name, completed_count, avatar_url)"
-              )
-              .eq("group_id", id)
-              .eq("status", "pending")
-              .order("created_at", { ascending: true })
-          : Promise.resolve({ data: null }),
-        !isMember
-          ? supabase
-              .from("group_join_requests")
-              .select("status")
-              .eq("group_id", id)
-              .eq("user_id", user.id)
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle()
-          : Promise.resolve({ data: null }),
-      ]);
+    const [
+      commentsRes,
+      activeRes,
+      profileRes,
+      creatorReqRes,
+      myReqRes,
+      ratingsRes,
+    ] = await Promise.all([
+      isMember
+        ? supabase
+            .from("group_comments")
+            .select(
+              "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
+            )
+            .eq("group_id", id)
+            .order("created_at", { ascending: true })
+        : Promise.resolve({ data: null }),
+      supabase.rpc("get_my_active_groups"),
+      isMember
+        ? Promise.resolve({ data: null })
+        : supabase
+            .from("profiles")
+            .select("full_name")
+            .eq("id", user.id)
+            .maybeSingle(),
+      isCreator
+        ? supabase
+            .from("group_join_requests")
+            .select(
+              "id, group_id, user_id, status, created_at, profile:profiles(id, full_name, completed_count, avatar_url)"
+            )
+            .eq("group_id", id)
+            .eq("status", "pending")
+            .order("created_at", { ascending: true })
+        : Promise.resolve({ data: null }),
+      !isMember
+        ? supabase
+            .from("group_join_requests")
+            .select("status")
+            .eq("group_id", id)
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      isMember && group.visibility !== "solo"
+        ? supabase.rpc("get_group_my_ratings", { p_group_id: id })
+        : Promise.resolve({ data: null }),
+    ]);
+
+    if (ratingsRes.data && Array.isArray(ratingsRes.data)) {
+      for (const row of ratingsRes.data as {
+        id: string;
+        direction: string;
+        ratee_id: string;
+        rating: number;
+        is_anonymous: boolean;
+        rater_name: string | null;
+        created_at: string;
+      }[]) {
+        if (row.direction === "submitted") {
+          mySubmittedRatings.push({
+            ratee_id: row.ratee_id,
+            rating: Number(row.rating),
+            is_anonymous: Boolean(row.is_anonymous),
+            created_at: row.created_at,
+          });
+        } else if (row.direction === "received") {
+          receivedRatings.push({
+            id: row.id,
+            rating: Number(row.rating),
+            is_anonymous: Boolean(row.is_anonymous),
+            rater_name: row.rater_name,
+            created_at: row.created_at,
+          });
+        }
+      }
+    }
 
     if (commentsRes.data) {
       initialComments = commentsRes.data.map((row) => ({
@@ -271,6 +317,8 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
         initialComments={initialComments}
         pendingRequests={pendingRequests}
         myJoinRequestStatus={myJoinRequestStatus}
+        mySubmittedRatings={mySubmittedRatings}
+        receivedRatings={receivedRatings}
         currentUserId={user?.id ?? null}
         currentUserName={currentUserName}
         userActiveGroups={userActiveGroups}

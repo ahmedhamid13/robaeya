@@ -31,6 +31,10 @@ ALTER TABLE public.profiles
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS completed_count integer NOT NULL DEFAULT 0;
 ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS rating_sum integer NOT NULL DEFAULT 0;
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS rating_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS phone text CHECK (phone IS NULL OR phone ~ '^\+[1-9][0-9]{7,14}$');
 
 -- Automatically create a profile row on new signup (Email/Password or Google OAuth)
@@ -170,3 +174,21 @@ CREATE INDEX IF NOT EXISTS idx_join_requests_group_pending
 CREATE INDEX IF NOT EXISTS idx_join_requests_user_pending
   ON public.group_join_requests (user_id, created_at DESC)
   WHERE status = 'pending';
+
+-- 7. Post-Group Member Ratings table (5-star only, optional anonymous identity)
+CREATE TABLE IF NOT EXISTS public.member_ratings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  rater_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  ratee_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  rating smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  is_anonymous boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT member_ratings_no_self CHECK (rater_id <> ratee_id),
+  CONSTRAINT member_ratings_unique_pair UNIQUE (group_id, rater_id, ratee_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_member_ratings_group_rater
+  ON public.member_ratings (group_id, rater_id);
+CREATE INDEX IF NOT EXISTS idx_member_ratings_group_ratee
+  ON public.member_ratings (group_id, ratee_id);

@@ -6,6 +6,8 @@ import type {
   GroupCommentWithProfile,
   GroupJoinRequestWithProfile,
   GroupMemberWithProfile,
+  GroupMySubmittedRating,
+  GroupReceivedRating,
   GroupVisibility,
   JoinMode,
   JoinRequestStatus,
@@ -55,6 +57,16 @@ interface LocalJoinRequestRecord {
   responded_at: string | null;
 }
 
+interface LocalRatingRecord {
+  id: string;
+  group_id: string;
+  rater_id: string;
+  ratee_id: string;
+  rating: number;
+  is_anonymous: boolean;
+  created_at: string;
+}
+
 interface LocalDatabase {
   users: LocalUserRecord[];
   groups: RobaeyaGroup[];
@@ -62,6 +74,7 @@ interface LocalDatabase {
   comments: LocalCommentRecord[];
   notifications?: AppNotification[];
   joinRequests?: LocalJoinRequestRecord[];
+  ratings?: LocalRatingRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), ".local-data");
@@ -92,6 +105,8 @@ function createInitialSeedData(): LocalDatabase {
       full_name: "أحمد محمود",
       country_code: "EG",
       completed_count: 4,
+      rating_sum: 19,
+      rating_count: 4,
       avatar_url: null,
       created_at: now,
     },
@@ -102,6 +117,8 @@ function createInitialSeedData(): LocalDatabase {
       full_name: "يوسف عبد الرحمن",
       country_code: "EG",
       completed_count: 2,
+      rating_sum: 10,
+      rating_count: 2,
       avatar_url: null,
       created_at: now,
     },
@@ -132,6 +149,8 @@ function createInitialSeedData(): LocalDatabase {
       full_name: "مصطفى إبراهيم",
       country_code: "EG",
       completed_count: 3,
+      rating_sum: 14,
+      rating_count: 3,
       avatar_url: null,
       created_at: now,
     },
@@ -318,6 +337,8 @@ export function localGetUserById(userId: string | null | undefined) {
     country_code: user.country_code || "EG",
     phone: user.phone ?? null,
     completed_count: user.completed_count ?? 0,
+    rating_sum: user.rating_sum ?? 0,
+    rating_count: user.rating_count ?? 0,
   };
 }
 
@@ -515,11 +536,17 @@ export function localGetNearbyGroups(
     const dist = haversineKm(lat, lng, g.mosque_lat, g.mosque_lng);
     if (dist > Math.max(radiusKm, 1)) continue;
 
+    const creatorUser = usersById.get(g.creator_id);
+    const rCount = creatorUser?.rating_count ?? 0;
+    const rSum = creatorUser?.rating_sum ?? 0;
+
     results.push({
       id: g.id,
       creator_id: g.creator_id,
-      creator_name: usersById.get(g.creator_id)?.full_name ?? "مستخدم رباعية",
-      creator_completed_count: usersById.get(g.creator_id)?.completed_count ?? 0,
+      creator_name: creatorUser?.full_name ?? "مستخدم رباعية",
+      creator_completed_count: creatorUser?.completed_count ?? 0,
+      creator_rating_avg: rCount > 0 ? Math.round((rSum / rCount) * 10) / 10 : 0,
+      creator_rating_count: rCount,
       event_date: g.event_date,
       prayer_time: g.prayer_time,
       mosque_name: g.mosque_name,
@@ -567,6 +594,8 @@ export function localGetGroupDetail(groupId: string, viewerId: string | null) {
               id: u.id,
               full_name: u.full_name,
               completed_count: u.completed_count ?? 0,
+              rating_sum: u.rating_sum ?? 0,
+              rating_count: u.rating_count ?? 0,
               phone: isMember ? (u.phone ?? null) : null,
               avatar_url: u.avatar_url,
             }
@@ -622,13 +651,127 @@ export function localGetGroupDetail(groupId: string, viewerId: string | null) {
     myJoinRequestStatus = mine[0]?.status ?? null;
   }
 
+  const allRatings = db.ratings ?? [];
+  const mySubmittedRatings: GroupMySubmittedRating[] =
+    viewerId && isMember
+      ? allRatings
+          .filter((r) => r.group_id === groupId && r.rater_id === viewerId)
+          .map((r) => ({
+            ratee_id: r.ratee_id,
+            rating: r.rating,
+            is_anonymous: r.is_anonymous,
+            created_at: r.created_at,
+          }))
+      : [];
+
+  const receivedRatings: GroupReceivedRating[] =
+    viewerId && isMember
+      ? allRatings
+          .filter((r) => r.group_id === groupId && r.ratee_id === viewerId)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .map((r) => ({
+            id: r.id,
+            rating: r.rating,
+            is_anonymous: r.is_anonymous,
+            rater_name: r.is_anonymous
+              ? null
+              : (usersById.get(r.rater_id)?.full_name ?? "عضو رباعية"),
+            created_at: r.created_at,
+          }))
+      : [];
+
   return {
     group: { ...group, join_mode: group.join_mode ?? "instant" },
     members,
     comments,
     pendingRequests,
     myJoinRequestStatus,
+    mySubmittedRatings,
+    receivedRatings,
   };
+}
+
+export function localSubmitMemberRating(
+  raterId: string,
+  groupId: string,
+  rateeId: string,
+  rating: number,
+  isAnonymous: boolean
+): string {
+  if (!rateeId || rateeId === raterId) {
+    throw new Error("لا يمكنك تقييم نفسك.");
+  }
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new Error("التقييم يجب أن يكون من ١ إلى ٥ نجوم.");
+  }
+
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) throw new Error("المجموعة غير موجودة.");
+  if (group.visibility === "solo") {
+    throw new Error("لا يوجد تقييم للرباعيات الفردية.");
+  }
+  if (group.status === "cancelled") {
+    throw new Error("لا يمكن التقييم في مجموعة ملغاة.");
+  }
+  const finished =
+    group.status === "completed" ||
+    (group.status === "active" && group.event_date < getCairoTodayISO());
+  if (!finished) {
+    throw new Error("يمكن تقييم الأعضاء بعد انتهاء المجموعة أو إتمامها فقط.");
+  }
+
+  if (!db.members.some((m) => m.group_id === groupId && m.user_id === raterId)) {
+    throw new Error("أعضاء المجموعة فقط يمكنهم تقييم بعضهم.");
+  }
+  if (!db.members.some((m) => m.group_id === groupId && m.user_id === rateeId)) {
+    throw new Error("الشخص المحدد ليس عضواً في هذه المجموعة.");
+  }
+
+  db.ratings = db.ratings ?? [];
+  if (
+    db.ratings.some(
+      (r) => r.group_id === groupId && r.rater_id === raterId && r.ratee_id === rateeId
+    )
+  ) {
+    throw new Error("لقد قمت بتقييم هذا العضو بالفعل في هذه المجموعة.");
+  }
+
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  db.ratings.push({
+    id,
+    group_id: groupId,
+    rater_id: raterId,
+    ratee_id: rateeId,
+    rating,
+    is_anonymous: Boolean(isAnonymous),
+    created_at: now,
+  });
+
+  const ratee = db.users.find((u) => u.id === rateeId);
+  if (ratee) {
+    ratee.rating_sum = (ratee.rating_sum ?? 0) + rating;
+    ratee.rating_count = (ratee.rating_count ?? 0) + 1;
+  }
+
+  const rater = db.users.find((u) => u.id === raterId);
+  const raterName = rater?.full_name ?? "عضو رباعية";
+  db.notifications = db.notifications ?? [];
+  db.notifications.push({
+    id: crypto.randomUUID(),
+    user_id: rateeId,
+    group_id: groupId,
+    title: `تقييم جديد في رباعية ${group.mosque_name}`,
+    body: isAnonymous
+      ? `حصلت على تقييم ${rating} من ٥ نجوم من أحد أعضاء المجموعة.`
+      : `قيّمك ${raterName} بـ ${rating} من ٥ نجوم.`,
+    is_read: false,
+    created_at: now,
+  });
+
+  writeDb(db);
+  return id;
 }
 
 export function localGetMyPendingJoinRequests(

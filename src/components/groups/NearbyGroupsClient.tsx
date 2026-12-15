@@ -16,6 +16,7 @@ import {
   PlusCircle,
   Search,
   SlidersHorizontal,
+  Star,
   UserCheck,
   Users,
   X,
@@ -751,20 +752,30 @@ export function NearbyGroupsClient({
                     )}
                   </div>
 
-                  {/* Date & Creator Trust Score */}
+                  {/* Date & Creator Trust Score + Aggregate Rating */}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-stone-600">
                     <span className="inline-flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-emerald-700" />
                       <span>{formatArabicShortDate(group.event_date)}</span>
                     </span>
-                    {(group.creator_completed_count ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200/70">
-                        <Award className="h-3 w-3 text-amber-600" />
-                        <span>
-                          المنشئ {formatCompletedScore(group.creator_completed_count ?? 0)}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(group.creator_completed_count ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200/70">
+                          <Award className="h-3 w-3 text-amber-600" />
+                          <span>
+                            المنشئ {formatCompletedScore(group.creator_completed_count ?? 0)}
+                          </span>
                         </span>
-                      </span>
-                    )}
+                      )}
+                      {(group.creator_rating_count ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200/70">
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                          <span dir="ltr">
+                            {Number(group.creator_rating_avg ?? 0).toFixed(1)}
+                          </span>
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Description preview */}
