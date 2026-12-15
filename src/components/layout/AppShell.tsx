@@ -95,6 +95,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p>© ٢٠٢٦ رُبَاعِيَّة — جميع الحقوق محفوظة</p>
           <div className="flex items-center gap-4">
             <Link
+              href="/about"
+              className="font-semibold transition hover:text-emerald-800"
+            >
+              عن رُبَاعِيَّة
+            </Link>
+            <Link
               href="/privacy"
               className="font-semibold transition hover:text-emerald-800"
             >
