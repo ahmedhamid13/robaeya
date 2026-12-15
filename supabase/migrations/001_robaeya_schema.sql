@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS public.groups (
   location geography(Point, 4326) NOT NULL,
   max_members smallint NOT NULL DEFAULT 5 CHECK (max_members BETWEEN 1 AND 5),
   visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private', 'solo')),
+  join_mode text NOT NULL DEFAULT 'instant' CHECK (join_mode IN ('instant', 'approval')),
   invite_code text UNIQUE,
   description text CHECK (description IS NULL OR char_length(description) <= 1000),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
@@ -140,3 +141,25 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
   ON public.notifications (user_id, is_read, created_at DESC);
+
+-- 6. Group Join Requests table (for open groups with join_mode = 'approval')
+CREATE TABLE IF NOT EXISTS public.group_join_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id uuid NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  responded_at timestamptz
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_join_requests_one_pending
+  ON public.group_join_requests (group_id, user_id)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_join_requests_group_pending
+  ON public.group_join_requests (group_id, created_at ASC)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS idx_join_requests_user_pending
+  ON public.group_join_requests (user_id, created_at DESC)
+  WHERE status = 'pending';

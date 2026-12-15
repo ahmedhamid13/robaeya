@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localCreateGroup, localGetNearbyGroups } from "@/lib/local-store";
-import type { GroupVisibility, PrayerTime } from "@/types/database";
+import type { GroupVisibility, JoinMode, PrayerTime } from "@/types/database";
 
 export async function GET(request: Request) {
   if (!IS_LOCAL_MODE) {
@@ -46,6 +46,7 @@ export async function POST(request: Request) {
       mosque_lng: number;
       max_members: number;
       visibility: GroupVisibility;
+      join_mode?: JoinMode;
       description: string | null;
     };
 

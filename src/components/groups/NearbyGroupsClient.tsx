@@ -16,6 +16,7 @@ import {
   PlusCircle,
   Search,
   SlidersHorizontal,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -719,11 +720,19 @@ export function NearbyGroupsClient({
               >
                 <div className="space-y-3">
                   {/* Top Badges */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                      <MapPin className="h-3 w-3" />
-                      <span>{formatDistanceKm(group.distance_km)}</span>
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                        <MapPin className="h-3 w-3" />
+                        <span>{formatDistanceKm(group.distance_km)}</span>
+                      </span>
+                      {group.join_mode === "approval" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200/70">
+                          <UserCheck className="h-3 w-3 text-amber-600" />
+                          <span>بموافقة المنشئ</span>
+                        </span>
+                      )}
+                    </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
                       <Clock className="h-3 w-3" />
                       <span>{formatPrayerTime(group.prayer_time)}</span>

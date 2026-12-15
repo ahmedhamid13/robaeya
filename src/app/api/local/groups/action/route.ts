@@ -3,14 +3,17 @@ import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
 import {
   localAddComment,
+  localCancelJoinRequest,
   localCompleteGroup,
   localDeleteComment,
   localGetGroupDetail,
   localJoinGroup,
   localLeaveOrCancelGroup,
+  localRequestJoinGroup,
+  localRespondJoinRequest,
   localUpdateGroup,
 } from "@/lib/local-store";
-import type { GroupVisibility, PrayerTime } from "@/types/database";
+import type { GroupVisibility, JoinMode, PrayerTime } from "@/types/database";
 
 export async function GET(request: Request) {
   if (!IS_LOCAL_MODE) {
@@ -40,19 +43,24 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       action:
         | "join"
+        | "requestJoin"
+        | "cancelJoinRequest"
+        | "respondJoinRequest"
         | "leaveOrCancel"
         | "completeGroup"
         | "updateGroup"
         | "addComment"
         | "deleteComment";
       groupId?: string | null;
+      requestId?: string;
+      decision?: "approve" | "reject";
       inviteCode?: string | null;
       commentBody?: string;
       commentId?: string;
-      event_date?: string;
       prayer_time?: PrayerTime;
       max_members?: number;
       visibility?: GroupVisibility;
+      join_mode?: JoinMode;
       description?: string | null;
     };
 
@@ -61,6 +69,7 @@ export async function POST(request: Request) {
         prayer_time: body.prayer_time ?? "dhuhr",
         max_members: Number(body.max_members ?? 5),
         visibility: body.visibility ?? "public",
+        join_mode: body.join_mode,
         description: body.description ?? null,
       });
       return NextResponse.json({ group });
@@ -72,6 +81,29 @@ export async function POST(request: Request) {
         inviteCode: body.inviteCode,
       });
       return NextResponse.json({ groupId });
+    }
+
+    if (body.action === "requestJoin" && body.groupId) {
+      const requestId = localRequestJoinGroup(user.id, body.groupId);
+      return NextResponse.json({ requestId });
+    }
+
+    if (body.action === "cancelJoinRequest" && body.groupId) {
+      const cancelled = localCancelJoinRequest(user.id, body.groupId);
+      return NextResponse.json({ cancelled });
+    }
+
+    if (
+      body.action === "respondJoinRequest" &&
+      body.requestId &&
+      (body.decision === "approve" || body.decision === "reject")
+    ) {
+      const result = localRespondJoinRequest(
+        user.id,
+        body.requestId,
+        body.decision
+      );
+      return NextResponse.json({ result });
     }
 
     if (body.action === "completeGroup" && body.groupId) {

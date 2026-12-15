@@ -1,5 +1,7 @@
 export type PrayerTime = "dhuhr" | "asr";
 export type GroupVisibility = "public" | "private" | "solo";
+export type JoinMode = "instant" | "approval";
+export type JoinRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
 export type GroupStatus = "active" | "completed" | "cancelled";
 export type MemberRole = "creator" | "member";
 
@@ -24,6 +26,7 @@ export interface RobaeyaGroup {
   mosque_lng: number;
   max_members: number;
   visibility: GroupVisibility;
+  join_mode?: JoinMode;
   invite_code: string | null;
   description: string | null;
   status: GroupStatus;
@@ -43,6 +46,7 @@ export interface NearbyGroupItem {
   mosque_lng: number;
   max_members: number;
   member_count: number;
+  join_mode?: JoinMode;
   description: string | null;
   distance_km: number;
   created_at: string;
@@ -103,4 +107,33 @@ export interface ActiveGroupSummary {
   visibility: GroupVisibility;
   role: MemberRole;
   member_count: number;
+}
+
+export interface GroupJoinRequestWithProfile {
+  id: string;
+  group_id: string;
+  user_id: string;
+  status: JoinRequestStatus;
+  created_at: string;
+  profile: {
+    id: string;
+    full_name: string;
+    completed_count?: number;
+    avatar_url: string | null;
+  } | null;
+}
+
+export interface MyJoinRequestItem {
+  id: string;
+  group_id: string;
+  status: JoinRequestStatus;
+  created_at: string;
+  group: {
+    id: string;
+    mosque_name: string;
+    mosque_address: string | null;
+    event_date: string;
+    prayer_time: PrayerTime;
+    status: GroupStatus;
+  } | null;
 }

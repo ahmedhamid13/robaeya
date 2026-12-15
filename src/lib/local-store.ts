@@ -4,8 +4,12 @@ import crypto from "node:crypto";
 import type {
   AppNotification,
   GroupCommentWithProfile,
+  GroupJoinRequestWithProfile,
   GroupMemberWithProfile,
   GroupVisibility,
+  JoinMode,
+  JoinRequestStatus,
+  MyJoinRequestItem,
   NearbyGroupItem,
   PrayerTime,
   Profile,
@@ -41,12 +45,22 @@ interface LocalCommentRecord {
   created_at: string;
 }
 
+interface LocalJoinRequestRecord {
+  id: string;
+  group_id: string;
+  user_id: string;
+  status: JoinRequestStatus;
+  created_at: string;
+  responded_at: string | null;
+}
+
 interface LocalDatabase {
   users: LocalUserRecord[];
   groups: RobaeyaGroup[];
   members: LocalMemberRecord[];
   comments: LocalCommentRecord[];
   notifications?: AppNotification[];
+  joinRequests?: LocalJoinRequestRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), ".local-data");
@@ -169,6 +183,7 @@ function createInitialSeedData(): LocalDatabase {
       mosque_lng: 29.9275,
       max_members: 4,
       visibility: "public",
+      join_mode: "approval",
       invite_code: null,
       description:
         "مسجد المواساة غالباً فيه جنازات بعد العصر. بعد الدفن نتوجه لإطعام المحتاجين في محيط الحضرة ثم عيادة مريض في مستشفى المواساة المجاور.",
@@ -489,6 +504,7 @@ export function localGetNearbyGroups(
       mosque_lng: g.mosque_lng,
       max_members: g.max_members,
       member_count: memberCount,
+      join_mode: g.join_mode ?? "instant",
       description: g.description,
       distance_km: dist,
       created_at: g.created_at,
@@ -547,7 +563,101 @@ export function localGetGroupDetail(groupId: string, viewerId: string | null) {
         })
     : [];
 
-  return { group, members, comments };
+  const allReqs = db.joinRequests ?? [];
+  const pendingRequests: GroupJoinRequestWithProfile[] =
+    viewerId && group.creator_id === viewerId
+      ? allReqs
+          .filter((r) => r.group_id === groupId && r.status === "pending")
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .map((r) => {
+            const u = usersById.get(r.user_id);
+            return {
+              id: r.id,
+              group_id: r.group_id,
+              user_id: r.user_id,
+              status: r.status,
+              created_at: r.created_at,
+              profile: u
+                ? {
+                    id: u.id,
+                    full_name: u.full_name,
+                    completed_count: u.completed_count ?? 0,
+                    avatar_url: u.avatar_url,
+                  }
+                : null,
+            };
+          })
+      : [];
+
+  let myJoinRequestStatus: JoinRequestStatus | null = null;
+  if (viewerId && !isMember) {
+    const mine = allReqs
+      .filter((r) => r.group_id === groupId && r.user_id === viewerId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    myJoinRequestStatus = mine[0]?.status ?? null;
+  }
+
+  return {
+    group: { ...group, join_mode: group.join_mode ?? "instant" },
+    members,
+    comments,
+    pendingRequests,
+    myJoinRequestStatus,
+  };
+}
+
+export function localGetMyPendingJoinRequests(
+  userId: string | null | undefined
+): MyJoinRequestItem[] {
+  if (!userId) return [];
+  const db = readDb();
+  const groupsById = new Map(db.groups.map((g) => [g.id, g]));
+  return (db.joinRequests ?? [])
+    .filter((r) => {
+      if (r.user_id !== userId || r.status !== "pending") return false;
+      const g = groupsById.get(r.group_id);
+      return Boolean(g && isGroupDateActive(g.event_date, g.status));
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((r) => {
+      const g = groupsById.get(r.group_id)!;
+      return {
+        id: r.id,
+        group_id: r.group_id,
+        status: r.status,
+        created_at: r.created_at,
+        group: {
+          id: g.id,
+          mosque_name: g.mosque_name,
+          mosque_address: g.mosque_address,
+          event_date: g.event_date,
+          prayer_time: g.prayer_time,
+          status: g.status,
+        },
+      };
+    });
+}
+
+function autoCancelUserPendingRequests(
+  db: LocalDatabase,
+  userId: string,
+  eventDate: string,
+  newActiveCount: number,
+  excludeRequestId?: string
+): void {
+  db.joinRequests = db.joinRequests ?? [];
+  const groupsById = new Map(db.groups.map((g) => [g.id, g]));
+  const now = new Date().toISOString();
+  for (const r of db.joinRequests) {
+    if (r.user_id !== userId || r.status !== "pending") continue;
+    if (excludeRequestId && r.id === excludeRequestId) continue;
+    const g = groupsById.get(r.group_id);
+    if (!g) continue;
+    if (g.event_date === eventDate || newActiveCount >= 3) {
+      r.status = "cancelled";
+      r.responded_at = now;
+    }
+  }
 }
 
 export function localCreateGroup(
@@ -562,6 +672,7 @@ export function localCreateGroup(
     mosque_lng: number;
     max_members: number;
     visibility: GroupVisibility;
+    join_mode?: JoinMode;
     description: string | null;
   }
 ): RobaeyaGroup {
@@ -592,6 +703,10 @@ export function localCreateGroup(
   }
   const isSolo = input.visibility === "solo";
   const resolvedMaxMembers = isSolo ? 1 : input.max_members;
+  const resolvedJoinMode: JoinMode =
+    input.visibility === "public" && input.join_mode === "approval"
+      ? "approval"
+      : "instant";
   if (!isSolo && (!Number.isInteger(resolvedMaxMembers) || resolvedMaxMembers < 2 || resolvedMaxMembers > 5)) {
     throw new Error("عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.");
   }
@@ -617,6 +732,7 @@ export function localCreateGroup(
     mosque_lng: input.mosque_lng,
     max_members: resolvedMaxMembers,
     visibility: input.visibility,
+    join_mode: resolvedJoinMode,
     invite_code:
       input.visibility === "private" ? generateInviteCode(existingCodes) : null,
     description: input.description?.trim() || null,
@@ -631,6 +747,12 @@ export function localCreateGroup(
     role: "creator",
     joined_at: now,
   });
+  autoCancelUserPendingRequests(
+    db,
+    userId,
+    input.event_date,
+    activeGroups.length + 1
+  );
   writeDb(db);
   return newGroup;
 }
@@ -656,6 +778,9 @@ export function localJoinGroup(
     }
     if (target.visibility === "private") {
       throw new Error("هذه المجموعة مقفولة ولا يمكن الانضمام إليها إلا بكود الدعوة.");
+    }
+    if (target.visibility === "public" && target.join_mode === "approval") {
+      throw new Error("هذه المجموعة تتطلب موافقة منشئ المجموعة. يرجى إرسال طلب انضمام.");
     }
   } else {
     throw new Error("يجب تحديد المجموعة أو إدخال كود الدعوة.");
@@ -692,8 +817,218 @@ export function localJoinGroup(
     role: "member",
     joined_at: new Date().toISOString(),
   });
+  autoCancelUserPendingRequests(
+    db,
+    userId,
+    target.event_date,
+    activeGroups.length + 1
+  );
+  if (count + 1 >= target.max_members) {
+    const nowIso = new Date().toISOString();
+    for (const r of db.joinRequests ?? []) {
+      if (r.group_id === target.id && r.status === "pending") {
+        r.status = "cancelled";
+        r.responded_at = nowIso;
+      }
+    }
+  }
   writeDb(db);
   return target.id;
+}
+
+export function localRequestJoinGroup(userId: string, groupId: string): string {
+  const db = readDb();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) throw new Error("المجموعة غير موجودة.");
+  if (group.visibility !== "public" || group.join_mode !== "approval") {
+    throw new Error("هذه المجموعة لا تستخدم نظام طلبات الانضمام.");
+  }
+  if (!isGroupDateActive(group.event_date, group.status)) {
+    throw new Error("هذه المجموعة منتهية أو تم إلغاؤها.");
+  }
+  if (db.members.some((m) => m.group_id === groupId && m.user_id === userId)) {
+    throw new Error("أنت بالفعل عضو في هذه المجموعة.");
+  }
+
+  db.joinRequests = db.joinRequests ?? [];
+  if (
+    db.joinRequests.some(
+      (r) => r.group_id === groupId && r.user_id === userId && r.status === "pending"
+    )
+  ) {
+    throw new Error("لديك طلب انضمام معلّق بالفعل لهذه المجموعة.");
+  }
+
+  const activeGroups = localGetActiveGroups(userId);
+  if (activeGroups.some((g) => g.event_date === group.event_date)) {
+    throw new Error("لديك رباعية نشطة بالفعل في نفس هذا اليوم.");
+  }
+  if (activeGroups.length >= 3) {
+    throw new Error("وصلت للحد الأقصى وهو ٣ رباعيات نشطة في أيام مختلفة.");
+  }
+
+  const memberCount = db.members.filter((m) => m.group_id === groupId).length;
+  if (memberCount >= group.max_members) {
+    throw new Error("اكتمل عدد أفراد هذه المجموعة بالفعل.");
+  }
+
+  const pendingCount = localGetMyPendingJoinRequests(userId).length;
+  if (pendingCount >= 5) {
+    throw new Error(
+      "وصلت للحد الأقصى وهو ٥ طلبات انضمام معلّقة. يمكنك إلغاء أحد طلباتك السابقة أولاً."
+    );
+  }
+
+  const now = new Date().toISOString();
+  const reqId = crypto.randomUUID();
+  db.joinRequests.push({
+    id: reqId,
+    group_id: groupId,
+    user_id: userId,
+    status: "pending",
+    created_at: now,
+    responded_at: null,
+  });
+
+  const requester = db.users.find((u) => u.id === userId);
+  const requesterName = requester?.full_name ?? "مستخدم رباعية";
+  db.notifications = db.notifications ?? [];
+  db.notifications.push({
+    id: crypto.randomUUID(),
+    user_id: group.creator_id,
+    group_id: groupId,
+    title: `طلب انضمام جديد في ${group.mosque_name}`,
+    body: `طلب ${requesterName} الانضمام إلى مجموعتك. يمكنك قبول أو رفض الطلب من صفحة المجموعة.`,
+    is_read: false,
+    created_at: now,
+  });
+
+  writeDb(db);
+  return reqId;
+}
+
+export function localCancelJoinRequest(userId: string, groupId: string): boolean {
+  const db = readDb();
+  db.joinRequests = db.joinRequests ?? [];
+  const now = new Date().toISOString();
+  let changed = false;
+  for (const r of db.joinRequests) {
+    if (r.group_id === groupId && r.user_id === userId && r.status === "pending") {
+      r.status = "cancelled";
+      r.responded_at = now;
+      changed = true;
+    }
+  }
+  if (changed) writeDb(db);
+  return changed;
+}
+
+export function localRespondJoinRequest(
+  creatorId: string,
+  requestId: string,
+  decision: "approve" | "reject"
+): "approved" | "rejected" {
+  const db = readDb();
+  db.joinRequests = db.joinRequests ?? [];
+  const req = db.joinRequests.find((r) => r.id === requestId);
+  if (!req) throw new Error("طلب الانضمام غير موجود.");
+  if (req.status !== "pending") {
+    throw new Error("تم التعامل مع هذا الطلب مسبقاً أو تم إلغاؤه.");
+  }
+
+  const group = db.groups.find((g) => g.id === req.group_id);
+  if (!group || group.creator_id !== creatorId) {
+    throw new Error("منشئ المجموعة فقط يمكنه قبول أو رفض طلبات الانضمام.");
+  }
+  if (!isGroupDateActive(group.event_date, group.status)) {
+    throw new Error("هذه المجموعة منتهية أو مغلقة.");
+  }
+
+  const now = new Date().toISOString();
+  db.notifications = db.notifications ?? [];
+
+  if (decision === "reject") {
+    req.status = "rejected";
+    req.responded_at = now;
+    db.notifications.push({
+      id: crypto.randomUUID(),
+      user_id: req.user_id,
+      group_id: group.id,
+      title: `تحديث حول طلب الانضمام في ${group.mosque_name}`,
+      body: "لم يتم قبول طلب انضمامك إلى المجموعة. يمكنك التقديم لمجموعات أخرى قريبة منك.",
+      is_read: false,
+      created_at: now,
+    });
+    writeDb(db);
+    return "rejected";
+  }
+
+  const memberCount = db.members.filter((m) => m.group_id === group.id).length;
+  if (memberCount >= group.max_members) {
+    throw new Error("اكتمل عدد أفراد المجموعة بالفعل.");
+  }
+
+  const requesterActive = localGetActiveGroups(req.user_id);
+  if (requesterActive.some((g) => g.event_date === group.event_date)) {
+    req.status = "cancelled";
+    req.responded_at = now;
+    writeDb(db);
+    throw new Error(
+      "انضم هذا المستخدم بالفعل إلى رباعية أخرى في نفس اليوم، وتم إغلاق طلبه تلقائياً."
+    );
+  }
+  if (requesterActive.length >= 3) {
+    req.status = "cancelled";
+    req.responded_at = now;
+    writeDb(db);
+    throw new Error(
+      "وصل هذا المستخدم للحد الأقصى (٣ رباعيات نشطة)، وتم إغلاق طلبه تلقائياً."
+    );
+  }
+
+  if (!db.members.some((m) => m.group_id === group.id && m.user_id === req.user_id)) {
+    db.members.push({
+      group_id: group.id,
+      user_id: req.user_id,
+      role: "member",
+      joined_at: now,
+    });
+  }
+
+  req.status = "approved";
+  req.responded_at = now;
+
+  // Auto-close all other pending requests for this user on the same day (or all if now at 3 active)
+  autoCancelUserPendingRequests(
+    db,
+    req.user_id,
+    group.event_date,
+    requesterActive.length + 1,
+    req.id
+  );
+
+  // If group is now full, auto-close remaining pending requests for this group
+  if (memberCount + 1 >= group.max_members) {
+    for (const r of db.joinRequests) {
+      if (r.group_id === group.id && r.status === "pending") {
+        r.status = "cancelled";
+        r.responded_at = now;
+      }
+    }
+  }
+
+  db.notifications.push({
+    id: crypto.randomUUID(),
+    user_id: req.user_id,
+    group_id: group.id,
+    title: `تم قبول انضمامك إلى مجموعة ${group.mosque_name}`,
+    body: "مبارك! وافق منشئ المجموعة على طلبك وأصبحت الآن عضواً في المجموعة. يمكنك متابعة التفاصيل والتنسيق مع الأعضاء.",
+    is_read: false,
+    created_at: now,
+  });
+
+  writeDb(db);
+  return "approved";
 }
 
 export function localUpdateGroup(
@@ -703,6 +1038,7 @@ export function localUpdateGroup(
     prayer_time: PrayerTime;
     max_members: number;
     visibility: GroupVisibility;
+    join_mode?: JoinMode;
     description: string | null;
   }
 ): RobaeyaGroup {
@@ -758,6 +1094,10 @@ export function localUpdateGroup(
   group.prayer_time = input.prayer_time;
   group.max_members = input.max_members;
   group.visibility = input.visibility;
+  group.join_mode =
+    input.visibility === "public"
+      ? (input.join_mode ?? group.join_mode ?? "instant")
+      : "instant";
   group.description = nextDesc;
 
   if (input.visibility === "public") {

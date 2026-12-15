@@ -15,7 +15,9 @@ import { formatArabicShortDate, formatPrayerTime } from "@/lib/format";
 import type {
   ActiveGroupSummary,
   GroupCommentWithProfile,
+  GroupJoinRequestWithProfile,
   GroupMemberWithProfile,
+  JoinRequestStatus,
   PrayerTime,
   RobaeyaGroup,
 } from "@/types/database";
@@ -29,7 +31,7 @@ const getSupabaseGroupById = cache(async (id: string) => {
   const { data } = await supabase
     .from("groups")
     .select(
-      "id, creator_id, event_date, prayer_time, mosque_name, mosque_address, mosque_osm_id, mosque_lat, mosque_lng, max_members, visibility, invite_code, description, status, created_at"
+      "id, creator_id, event_date, prayer_time, mosque_name, mosque_address, mosque_osm_id, mosque_lat, mosque_lng, max_members, visibility, join_mode, invite_code, description, status, created_at"
     )
     .eq("id", id)
     .maybeSingle();
@@ -100,6 +102,8 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
           group={detail.group}
           members={detail.members}
           initialComments={detail.comments}
+          pendingRequests={detail.pendingRequests}
+          myJoinRequestStatus={detail.myJoinRequestStatus}
           currentUserId={localUser?.id ?? null}
           currentUserName={localUser?.full_name ?? "مستخدم رباعية"}
           userActiveGroups={userActiveGroups}
@@ -148,29 +152,53 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
   const isMember = Boolean(currentMember);
 
   let initialComments: GroupCommentWithProfile[] = [];
+  let pendingRequests: GroupJoinRequestWithProfile[] = [];
+  let myJoinRequestStatus: JoinRequestStatus | null = null;
   let userActiveGroups: { id: string; event_date: string }[] = [];
   let currentUserName = currentMember?.profile?.full_name ?? "مستخدم رباعية";
+  const isCreator = Boolean(user && group.creator_id === user.id);
 
   if (user) {
-    const [commentsRes, activeRes, profileRes] = await Promise.all([
-      isMember
-        ? supabase
-            .from("group_comments")
-            .select(
-              "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
-            )
-            .eq("group_id", id)
-            .order("created_at", { ascending: true })
-        : Promise.resolve({ data: null }),
-      supabase.rpc("get_my_active_groups"),
-      isMember
-        ? Promise.resolve({ data: null })
-        : supabase
-            .from("profiles")
-            .select("full_name")
-            .eq("id", user.id)
-            .maybeSingle(),
-    ]);
+    const [commentsRes, activeRes, profileRes, creatorReqRes, myReqRes] =
+      await Promise.all([
+        isMember
+          ? supabase
+              .from("group_comments")
+              .select(
+                "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
+              )
+              .eq("group_id", id)
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: null }),
+        supabase.rpc("get_my_active_groups"),
+        isMember
+          ? Promise.resolve({ data: null })
+          : supabase
+              .from("profiles")
+              .select("full_name")
+              .eq("id", user.id)
+              .maybeSingle(),
+        isCreator
+          ? supabase
+              .from("group_join_requests")
+              .select(
+                "id, group_id, user_id, status, created_at, profile:profiles(id, full_name, completed_count, avatar_url)"
+              )
+              .eq("group_id", id)
+              .eq("status", "pending")
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: null }),
+        !isMember
+          ? supabase
+              .from("group_join_requests")
+              .select("status")
+              .eq("group_id", id)
+              .eq("user_id", user.id)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
 
     if (commentsRes.data) {
       initialComments = commentsRes.data.map((row) => ({
@@ -183,6 +211,23 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
           ? (row.profile[0] ?? null)
           : (row.profile ?? null),
       }));
+    }
+
+    if (creatorReqRes.data) {
+      pendingRequests = creatorReqRes.data.map((row) => ({
+        id: row.id as string,
+        group_id: row.group_id as string,
+        user_id: row.user_id as string,
+        status: row.status as JoinRequestStatus,
+        created_at: row.created_at as string,
+        profile: Array.isArray(row.profile)
+          ? (row.profile[0] ?? null)
+          : (row.profile ?? null),
+      }));
+    }
+
+    if (myReqRes.data?.status) {
+      myJoinRequestStatus = myReqRes.data.status as JoinRequestStatus;
     }
 
     userActiveGroups = (
@@ -208,6 +253,8 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
         group={group}
         members={members}
         initialComments={initialComments}
+        pendingRequests={pendingRequests}
+        myJoinRequestStatus={myJoinRequestStatus}
         currentUserId={user?.id ?? null}
         currentUserName={currentUserName}
         userActiveGroups={userActiveGroups}

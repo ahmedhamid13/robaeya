@@ -51,6 +51,7 @@ ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.group_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.group_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.group_join_requests ENABLE ROW LEVEL SECURITY;
 
 -- Profiles policies
 DROP POLICY IF EXISTS "profiles_select_authenticated" ON public.profiles;
@@ -171,6 +172,19 @@ CREATE POLICY "notifications_update_own"
   USING (user_id = auth.uid())
   WITH CHECK (user_id = auth.uid());
 
+-- Join Requests policies (requester or group creator only; all mutations go through SECURITY DEFINER RPCs)
+DROP POLICY IF EXISTS "join_requests_select_policy" ON public.group_join_requests;
+CREATE POLICY "join_requests_select_policy"
+  ON public.group_join_requests FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.groups g
+      WHERE g.id = group_id AND g.creator_id = auth.uid()
+    )
+  );
+
 -- ============================================================================
 -- Business Rule RPCs
 -- ============================================================================
@@ -241,7 +255,8 @@ CREATE OR REPLACE FUNCTION public.create_robaeya_group(
   p_mosque_lng double precision,
   p_max_members smallint DEFAULT 5,
   p_visibility text DEFAULT 'public',
-  p_description text DEFAULT NULL
+  p_description text DEFAULT NULL,
+  p_join_mode text DEFAULT 'instant'
 )
 RETURNS public.groups
 LANGUAGE plpgsql
@@ -253,6 +268,7 @@ DECLARE
   v_same_day_group uuid;
   v_active_count int;
   v_max_members smallint;
+  v_join_mode text;
   v_invite_code text := NULL;
   v_group public.groups;
   v_attempts int := 0;
@@ -308,11 +324,20 @@ BEGIN
 
   IF p_visibility = 'solo' THEN
     v_max_members := 1;
+    v_join_mode := 'instant';
   ELSE
     IF p_max_members < 2 OR p_max_members > 5 THEN
       RAISE EXCEPTION 'عدد أفراد المجموعة يجب أن يكون بين ٢ و ٥ أفراد.';
     END IF;
     v_max_members := p_max_members;
+    IF p_visibility = 'public' THEN
+      IF COALESCE(p_join_mode, 'instant') NOT IN ('instant', 'approval') THEN
+        RAISE EXCEPTION 'طريقة الانضمام غير صالحة.';
+      END IF;
+      v_join_mode := COALESCE(p_join_mode, 'instant');
+    ELSE
+      v_join_mode := 'instant';
+    END IF;
   END IF;
 
   IF trim(COALESCE(p_mosque_name, '')) = '' OR trim(COALESCE(p_mosque_osm_id, '')) = '' THEN
@@ -345,6 +370,7 @@ BEGIN
     location,
     max_members,
     visibility,
+    join_mode,
     invite_code,
     description,
     status
@@ -361,6 +387,7 @@ BEGIN
     ST_SetSRID(ST_MakePoint(p_mosque_lng, p_mosque_lat), 4326)::geography,
     v_max_members,
     p_visibility,
+    v_join_mode,
     v_invite_code,
     NULLIF(trim(COALESCE(p_description, '')), ''),
     'active'
@@ -369,6 +396,15 @@ BEGIN
 
   INSERT INTO public.group_members (group_id, user_id, role)
   VALUES (v_group.id, v_user_id, 'creator');
+
+  -- Auto-close any pending join requests by this user on the same day (or all if now at 3 active)
+  UPDATE public.group_join_requests r
+  SET status = 'cancelled', responded_at = now()
+  FROM public.groups g
+  WHERE r.group_id = g.id
+    AND r.user_id = v_user_id
+    AND r.status = 'pending'
+    AND (g.event_date = p_event_date OR (v_active_count + 1) >= 3);
 
   RETURN v_group;
 END;
@@ -434,6 +470,10 @@ BEGIN
     IF v_target.visibility = 'private' THEN
       RAISE EXCEPTION 'هذه المجموعة مقفولة ولا يمكن الانضمام إليها إلا بكود الدعوة.';
     END IF;
+
+    IF v_target.visibility = 'public' AND v_target.join_mode = 'approval' THEN
+      RAISE EXCEPTION 'هذه المجموعة تتطلب موافقة منشئ المجموعة. يرجى إرسال طلب انضمام.';
+    END IF;
   END IF;
 
   -- If user is already in this exact group, just return it
@@ -485,6 +525,23 @@ BEGIN
 
   INSERT INTO public.group_members (group_id, user_id, role)
   VALUES (v_target.id, v_user_id, 'member');
+
+  -- Auto-close pending join requests for this user on the same day (or all if now at 3 active)
+  UPDATE public.group_join_requests r
+  SET status = 'cancelled', responded_at = now()
+  FROM public.groups g
+  WHERE r.group_id = g.id
+    AND r.user_id = v_user_id
+    AND r.status = 'pending'
+    AND (g.event_date = v_target.event_date OR (v_active_count + 1) >= 3);
+
+  -- If group is now full, auto-close remaining pending requests for this group
+  IF (v_member_count + 1) >= v_target.max_members THEN
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE group_id = v_target.id
+      AND status = 'pending';
+  END IF;
 
   RETURN v_target.id;
 END;
@@ -551,7 +608,8 @@ CREATE OR REPLACE FUNCTION public.update_robaeya_group(
   p_prayer_time text,
   p_max_members smallint,
   p_visibility text,
-  p_description text DEFAULT NULL
+  p_description text DEFAULT NULL,
+  p_join_mode text DEFAULT NULL
 )
 RETURNS public.groups
 LANGUAGE plpgsql
@@ -563,6 +621,7 @@ DECLARE
   v_group public.groups;
   v_member_count int;
   v_invite_code text;
+  v_join_mode text;
   v_attempts int := 0;
 BEGIN
   IF v_user_id IS NULL THEN
@@ -616,7 +675,12 @@ BEGIN
   IF p_visibility = 'public' THEN
     -- Clear invite_code when switching to public so old codes cannot be reused if switched back
     v_invite_code := NULL;
+    v_join_mode := COALESCE(p_join_mode, v_group.join_mode, 'instant');
+    IF v_join_mode NOT IN ('instant', 'approval') THEN
+      RAISE EXCEPTION 'طريقة الانضمام غير صالحة.';
+    END IF;
   ELSE
+    v_join_mode := 'instant';
     v_invite_code := v_group.invite_code;
     IF v_invite_code IS NULL THEN
       LOOP
@@ -637,6 +701,7 @@ BEGIN
     prayer_time = p_prayer_time,
     max_members = p_max_members,
     visibility = p_visibility,
+    join_mode = v_join_mode,
     invite_code = v_invite_code,
     description = NULLIF(trim(COALESCE(p_description, '')), '')
   WHERE id = p_group_id
@@ -721,6 +786,303 @@ BEGIN
 END;
 $$;
 
+-- 4d. Submit a join request for an open group with join_mode = 'approval' (max 5 pending requests total)
+CREATE OR REPLACE FUNCTION public.request_join_group(p_group_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_group public.groups;
+  v_same_day_group uuid;
+  v_active_count int;
+  v_pending_count int;
+  v_member_count int;
+  v_requester_name text;
+  v_request_id uuid;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'يجب تسجيل الدخول أولاً لطلب الانضمام.';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext(v_user_id::text));
+
+  INSERT INTO public.profiles (id, full_name)
+  VALUES (v_user_id, 'مستخدم رباعية')
+  ON CONFLICT (id) DO NOTHING;
+
+  SELECT * INTO v_group
+  FROM public.groups
+  WHERE id = p_group_id
+  FOR UPDATE;
+
+  IF v_group.id IS NULL THEN
+    RAISE EXCEPTION 'المجموعة غير موجودة.';
+  END IF;
+
+  IF v_group.visibility <> 'public' OR v_group.join_mode <> 'approval' THEN
+    RAISE EXCEPTION 'هذه المجموعة لا تستخدم نظام طلبات الانضمام.';
+  END IF;
+
+  IF v_group.status <> 'active' OR v_group.event_date < public.robaeya_today() THEN
+    RAISE EXCEPTION 'هذه المجموعة منتهية أو تم إلغاؤها.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = p_group_id AND user_id = v_user_id
+  ) THEN
+    RAISE EXCEPTION 'أنت بالفعل عضو في هذه المجموعة.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.group_join_requests
+    WHERE group_id = p_group_id AND user_id = v_user_id AND status = 'pending'
+  ) THEN
+    RAISE EXCEPTION 'لديك طلب انضمام معلّق بالفعل لهذه المجموعة.';
+  END IF;
+
+  SELECT g.id INTO v_same_day_group
+  FROM public.groups g
+  JOIN public.group_members gm ON gm.group_id = g.id
+  WHERE gm.user_id = v_user_id
+    AND g.status = 'active'
+    AND g.event_date = v_group.event_date
+  LIMIT 1;
+
+  IF v_same_day_group IS NOT NULL THEN
+    RAISE EXCEPTION 'لديك رباعية نشطة بالفعل في نفس هذا اليوم.';
+  END IF;
+
+  SELECT count(*) INTO v_active_count
+  FROM public.groups g
+  JOIN public.group_members gm ON gm.group_id = g.id
+  WHERE gm.user_id = v_user_id
+    AND g.status = 'active'
+    AND g.event_date >= public.robaeya_today();
+
+  IF v_active_count >= 3 THEN
+    RAISE EXCEPTION 'وصلت للحد الأقصى وهو ٣ رباعيات نشطة في أيام مختلفة.';
+  END IF;
+
+  SELECT count(*) INTO v_member_count
+  FROM public.group_members
+  WHERE group_id = p_group_id;
+
+  IF v_member_count >= v_group.max_members THEN
+    RAISE EXCEPTION 'اكتمل عدد أفراد هذه المجموعة بالفعل.';
+  END IF;
+
+  -- Enforce max 5 active pending join requests per user across all open active groups
+  SELECT count(*) INTO v_pending_count
+  FROM public.group_join_requests r
+  JOIN public.groups g ON g.id = r.group_id
+  WHERE r.user_id = v_user_id
+    AND r.status = 'pending'
+    AND g.status = 'active'
+    AND g.event_date >= public.robaeya_today();
+
+  IF v_pending_count >= 5 THEN
+    RAISE EXCEPTION 'وصلت للحد الأقصى وهو ٥ طلبات انضمام معلّقة. يمكنك إلغاء أحد طلباتك السابقة أولاً.';
+  END IF;
+
+  INSERT INTO public.group_join_requests (group_id, user_id, status)
+  VALUES (p_group_id, v_user_id, 'pending')
+  RETURNING id INTO v_request_id;
+
+  SELECT COALESCE(full_name, 'مستخدم رباعية') INTO v_requester_name
+  FROM public.profiles
+  WHERE id = v_user_id;
+
+  -- Notify group creator
+  INSERT INTO public.notifications (user_id, group_id, title, body)
+  VALUES (
+    v_group.creator_id,
+    p_group_id,
+    'طلب انضمام جديد في ' || v_group.mosque_name,
+    'طلب ' || v_requester_name || ' الانضمام إلى مجموعتك. يمكنك قبول أو رفض الطلب من صفحة المجموعة.'
+  );
+
+  RETURN v_request_id;
+END;
+$$;
+
+-- 4e. Cancel own pending join request
+CREATE OR REPLACE FUNCTION public.cancel_join_request(p_group_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_rows int := 0;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'يجب تسجيل الدخول أولاً.';
+  END IF;
+
+  UPDATE public.group_join_requests
+  SET status = 'cancelled', responded_at = now()
+  WHERE group_id = p_group_id
+    AND user_id = v_user_id
+    AND status = 'pending';
+
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  RETURN v_rows > 0;
+END;
+$$;
+
+-- 4f. Creator approves or rejects a pending join request
+CREATE OR REPLACE FUNCTION public.respond_join_request(
+  p_request_id uuid,
+  p_decision text
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_creator_id uuid := auth.uid();
+  v_req public.group_join_requests;
+  v_group public.groups;
+  v_same_day_group uuid;
+  v_active_count int;
+  v_member_count int;
+BEGIN
+  IF v_creator_id IS NULL THEN
+    RAISE EXCEPTION 'يجب تسجيل الدخول أولاً.';
+  END IF;
+
+  IF p_decision NOT IN ('approve', 'reject') THEN
+    RAISE EXCEPTION 'قرار غير صالح.';
+  END IF;
+
+  SELECT * INTO v_req
+  FROM public.group_join_requests
+  WHERE id = p_request_id
+  FOR UPDATE;
+
+  IF v_req.id IS NULL THEN
+    RAISE EXCEPTION 'طلب الانضمام غير موجود.';
+  END IF;
+
+  IF v_req.status <> 'pending' THEN
+    RAISE EXCEPTION 'تم التعامل مع هذا الطلب مسبقاً أو تم إلغاؤه.';
+  END IF;
+
+  SELECT * INTO v_group
+  FROM public.groups
+  WHERE id = v_req.group_id
+  FOR UPDATE;
+
+  IF v_group.id IS NULL OR v_group.creator_id <> v_creator_id THEN
+    RAISE EXCEPTION 'منشئ المجموعة فقط يمكنه قبول أو رفض طلبات الانضمام.';
+  END IF;
+
+  IF v_group.status <> 'active' OR v_group.event_date < public.robaeya_today() THEN
+    RAISE EXCEPTION 'هذه المجموعة منتهية أو مغلقة.';
+  END IF;
+
+  -- Serialize concurrent approvals for the requester
+  PERFORM pg_advisory_xact_lock(hashtext(v_req.user_id::text));
+
+  IF p_decision = 'reject' THEN
+    UPDATE public.group_join_requests
+    SET status = 'rejected', responded_at = now()
+    WHERE id = p_request_id;
+
+    INSERT INTO public.notifications (user_id, group_id, title, body)
+    VALUES (
+      v_req.user_id,
+      v_group.id,
+      'تحديث حول طلب الانضمام في ' || v_group.mosque_name,
+      'لم يتم قبول طلب انضمامك إلى المجموعة. يمكنك التقديم لمجموعات أخرى قريبة منك.'
+    );
+
+    RETURN 'rejected';
+  END IF;
+
+  -- Approve path: re-validate group capacity and requester's daily/3-active limits
+  SELECT count(*) INTO v_member_count
+  FROM public.group_members
+  WHERE group_id = v_group.id;
+
+  IF v_member_count >= v_group.max_members THEN
+    RAISE EXCEPTION 'اكتمل عدد أفراد المجموعة بالفعل.';
+  END IF;
+
+  SELECT g.id INTO v_same_day_group
+  FROM public.groups g
+  JOIN public.group_members gm ON gm.group_id = g.id
+  WHERE gm.user_id = v_req.user_id
+    AND g.status = 'active'
+    AND g.event_date = v_group.event_date
+  LIMIT 1;
+
+  IF v_same_day_group IS NOT NULL THEN
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE id = p_request_id;
+    RAISE EXCEPTION 'انضم هذا المستخدم بالفعل إلى رباعية أخرى في نفس اليوم، وتم إغلاق طلبه تلقائياً.';
+  END IF;
+
+  SELECT count(*) INTO v_active_count
+  FROM public.groups g
+  JOIN public.group_members gm ON gm.group_id = g.id
+  WHERE gm.user_id = v_req.user_id
+    AND g.status = 'active'
+    AND g.event_date >= public.robaeya_today();
+
+  IF v_active_count >= 3 THEN
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE id = p_request_id;
+    RAISE EXCEPTION 'وصل هذا المستخدم للحد الأقصى (٣ رباعيات نشطة)، وتم إغلاق طلبه تلقائياً.';
+  END IF;
+
+  INSERT INTO public.group_members (group_id, user_id, role)
+  VALUES (v_group.id, v_req.user_id, 'member')
+  ON CONFLICT DO NOTHING;
+
+  UPDATE public.group_join_requests
+  SET status = 'approved', responded_at = now()
+  WHERE id = p_request_id;
+
+  -- Auto-close all OTHER pending requests by this user on the same event_date (or all if now at 3 active)
+  UPDATE public.group_join_requests r
+  SET status = 'cancelled', responded_at = now()
+  FROM public.groups g
+  WHERE r.group_id = g.id
+    AND r.user_id = v_req.user_id
+    AND r.id <> p_request_id
+    AND r.status = 'pending'
+    AND (g.event_date = v_group.event_date OR (v_active_count + 1) >= 3);
+
+  -- If group is now full, auto-close remaining pending requests for this group
+  IF (v_member_count + 1) >= v_group.max_members THEN
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE group_id = v_group.id
+      AND status = 'pending';
+  END IF;
+
+  -- Notify the accepted member
+  INSERT INTO public.notifications (user_id, group_id, title, body)
+  VALUES (
+    v_req.user_id,
+    v_group.id,
+    'تم قبول انضمامك إلى مجموعة ' || v_group.mosque_name,
+    'مبارك! وافق منشئ المجموعة على طلبك وأصبحت الآن عضواً في المجموعة. يمكنك متابعة التفاصيل والتنسيق مع الأعضاء.'
+  );
+
+  RETURN 'approved';
+END;
+$$;
+
 -- 5. Nearby open active groups with available seats
 DROP FUNCTION IF EXISTS public.get_nearby_groups(double precision, double precision, double precision);
 CREATE OR REPLACE FUNCTION public.get_nearby_groups(
@@ -741,6 +1103,7 @@ RETURNS TABLE (
   mosque_lng double precision,
   max_members smallint,
   member_count bigint,
+  join_mode text,
   description text,
   distance_km double precision,
   created_at timestamptz
@@ -766,6 +1129,7 @@ AS $$
     g.mosque_lng,
     g.max_members,
     COUNT(gm.user_id) AS member_count,
+    g.join_mode,
     g.description,
     ROUND((ST_Distance(g.location, up.pt) / 1000.0)::numeric, 2)::double precision AS distance_km,
     g.created_at
@@ -844,18 +1208,24 @@ GRANT EXECUTE ON FUNCTION public.cleanup_expired_groups() TO service_role;
 REVOKE ALL ON FUNCTION public.generate_invite_code() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.get_my_active_group_id() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_my_active_groups() FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.create_robaeya_group(date, text, text, text, text, double precision, double precision, smallint, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_robaeya_group(date, text, text, text, text, double precision, double precision, smallint, text, text, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.join_robaeya_group(uuid, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.leave_or_cancel_group(uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.update_robaeya_group(uuid, text, smallint, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.update_robaeya_group(uuid, text, smallint, text, text, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.complete_robaeya_group(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.request_join_group(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.cancel_join_request(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.respond_join_request(uuid, text) FROM PUBLIC, anon;
 
 -- Grants for client-callable RPCs
 GRANT EXECUTE ON FUNCTION public.get_my_active_group_id() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_active_groups() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_robaeya_group(date, text, text, text, text, double precision, double precision, smallint, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_robaeya_group(date, text, text, text, text, double precision, double precision, smallint, text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.join_robaeya_group(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.leave_or_cancel_group(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.update_robaeya_group(uuid, text, smallint, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.update_robaeya_group(uuid, text, smallint, text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_robaeya_group(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.request_join_group(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_join_request(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.respond_join_request(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_groups(double precision, double precision, double precision) TO authenticated, anon;

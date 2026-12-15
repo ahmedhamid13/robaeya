@@ -13,6 +13,7 @@ import {
   Copy,
   Crown,
   Globe,
+  Hourglass,
   Loader2,
   Lock,
   LogOut,
@@ -20,6 +21,7 @@ import {
   Pencil,
   Share2,
   User,
+  UserCheck,
   UserPlus,
   Users,
   X,
@@ -44,8 +46,11 @@ const MosqueLocationMap = dynamic(
 );
 import type {
   GroupCommentWithProfile,
+  GroupJoinRequestWithProfile,
   GroupMemberWithProfile,
   GroupVisibility,
+  JoinMode,
+  JoinRequestStatus,
   PrayerTime,
   RobaeyaGroup,
 } from "@/types/database";
@@ -53,6 +58,7 @@ import {
   formatArabicDate,
   formatCompletedScore,
   formatPrayerTime,
+  formatRelativeTime,
   isGroupDateActive,
   translateError,
 } from "@/lib/format";
@@ -61,6 +67,8 @@ interface GroupDetailClientProps {
   group: RobaeyaGroup;
   members: GroupMemberWithProfile[];
   initialComments: GroupCommentWithProfile[];
+  pendingRequests?: GroupJoinRequestWithProfile[];
+  myJoinRequestStatus?: JoinRequestStatus | null;
   currentUserId: string | null;
   currentUserName: string;
   userActiveGroups: { id: string; event_date: string }[];
@@ -77,6 +85,8 @@ export function GroupDetailClient({
   group,
   members,
   initialComments,
+  pendingRequests = [],
+  myJoinRequestStatus = null,
   currentUserId,
   currentUserName,
   userActiveGroups,
@@ -85,6 +95,11 @@ export function GroupDetailClient({
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmJoinOpen, setConfirmJoinOpen] = useState(false);
+  const [confirmCancelRequestOpen, setConfirmCancelRequestOpen] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState<{
+    request: GroupJoinRequestWithProfile;
+    decision: "approve" | "reject";
+  } | null>(null);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [confirmSaveEditOpen, setConfirmSaveEditOpen] = useState(false);
@@ -93,6 +108,9 @@ export function GroupDetailClient({
   const [editMaxMembers, setEditMaxMembers] = useState(group.max_members);
   const [editVisibility, setEditVisibility] = useState<GroupVisibility>(
     group.visibility
+  );
+  const [editJoinMode, setEditJoinMode] = useState<JoinMode>(
+    group.join_mode ?? "instant"
   );
   const [editDescription, setEditDescription] = useState(
     group.description ?? ""
@@ -147,6 +165,7 @@ export function GroupDetailClient({
     setEditPrayer(group.prayer_time);
     setEditMaxMembers(Math.max(group.max_members, minEditableMembers));
     setEditVisibility(group.visibility);
+    setEditJoinMode(group.join_mode ?? "instant");
     setEditDescription(group.description ?? "");
     setEditError(null);
     setEditOpen(true);
@@ -172,6 +191,7 @@ export function GroupDetailClient({
             prayer_time: editPrayer,
             max_members: editMaxMembers,
             visibility: editVisibility,
+            join_mode: editVisibility === "public" ? editJoinMode : "instant",
             description: editDescription.trim() || null,
           }),
         });
@@ -194,6 +214,7 @@ export function GroupDetailClient({
         p_max_members: editMaxMembers,
         p_visibility: editVisibility,
         p_description: editDescription.trim() || null,
+        p_join_mode: editVisibility === "public" ? editJoinMode : "instant",
       });
       if (error) {
         setEditError(translateError(error.message));
@@ -212,6 +233,8 @@ export function GroupDetailClient({
   };
 
   const isSolo = group.visibility === "solo";
+  const isApprovalMode =
+    group.visibility === "public" && group.join_mode === "approval";
   const isActive = isGroupDateActive(group.event_date, group.status);
   const isMember = Boolean(
     currentUserId && members.some((m) => m.user_id === currentUserId)
@@ -239,6 +262,41 @@ export function GroupDetailClient({
     setActionLoading(true);
     setActionError(null);
     try {
+      if (isApprovalMode) {
+        if (IS_LOCAL_MODE) {
+          const res = await fetch("/api/local/groups/action", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "requestJoin",
+              groupId: group.id,
+            }),
+          });
+          const data = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            setActionError(data.error ?? "تعذر إرسال طلب الانضمام.");
+            setConfirmJoinOpen(false);
+            return;
+          }
+          setConfirmJoinOpen(false);
+          router.refresh();
+          return;
+        }
+
+        const supabase = createClient();
+        const { error } = await supabase.rpc("request_join_group", {
+          p_group_id: group.id,
+        });
+        if (error) {
+          setActionError(translateError(error.message));
+          setConfirmJoinOpen(false);
+          return;
+        }
+        setConfirmJoinOpen(false);
+        router.refresh();
+        return;
+      }
+
       if (IS_LOCAL_MODE) {
         const res = await fetch("/api/local/groups/action", {
           method: "POST",
@@ -273,8 +331,97 @@ export function GroupDetailClient({
       setConfirmJoinOpen(false);
       router.refresh();
     } catch {
-      setActionError("تعذر الانضمام إلى المجموعة. تحقق من اتصالك بالإنترنت.");
+      setActionError("تعذر تنفيذ الطلب. تحقق من اتصالك بالإنترنت.");
       setConfirmJoinOpen(false);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmCancelRequest = async () => {
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/groups/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "cancelJoinRequest",
+            groupId: group.id,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setActionError(data.error ?? "تعذر إلغاء الطلب.");
+          setConfirmCancelRequestOpen(false);
+          return;
+        }
+        setConfirmCancelRequestOpen(false);
+        router.refresh();
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.rpc("cancel_join_request", {
+        p_group_id: group.id,
+      });
+      if (error) {
+        setActionError(translateError(error.message));
+        setConfirmCancelRequestOpen(false);
+        return;
+      }
+      setConfirmCancelRequestOpen(false);
+      router.refresh();
+    } catch {
+      setActionError("تعذر إلغاء الطلب. تحقق من اتصالك بالإنترنت.");
+      setConfirmCancelRequestOpen(false);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmRespondRequest = async () => {
+    if (!pendingDecision) return;
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      if (IS_LOCAL_MODE) {
+        const res = await fetch("/api/local/groups/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "respondJoinRequest",
+            requestId: pendingDecision.request.id,
+            decision: pendingDecision.decision,
+          }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setActionError(data.error ?? "تعذر تنفيذ القرار.");
+          setPendingDecision(null);
+          return;
+        }
+        setPendingDecision(null);
+        router.refresh();
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.rpc("respond_join_request", {
+        p_request_id: pendingDecision.request.id,
+        p_decision: pendingDecision.decision,
+      });
+      if (error) {
+        setActionError(translateError(error.message));
+        setPendingDecision(null);
+        return;
+      }
+      setPendingDecision(null);
+      router.refresh();
+    } catch {
+      setActionError("تعذر تنفيذ القرار. تحقق من اتصالك بالإنترنت.");
+      setPendingDecision(null);
     } finally {
       setActionLoading(false);
     }
@@ -482,6 +629,13 @@ export function GroupDetailClient({
                 </>
               )}
             </span>
+
+            {isApprovalMode && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200/70">
+                <UserCheck className="h-3.5 w-3.5 text-amber-600" />
+                <span>بموافقة المنشئ</span>
+              </span>
+            )}
           </div>
 
           <h1 className="text-xl font-extrabold text-emerald-950 sm:text-2xl">
@@ -588,17 +742,59 @@ export function GroupDetailClient({
           )}
 
           <div className="mt-5 flex flex-col flex-wrap gap-2.5 sm:flex-row">
-            {isActive && !isMember && !isFull && !blockedFromJoining && (
-              <button
-                type="button"
-                onClick={handleJoinClick}
-                disabled={actionLoading}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:opacity-60"
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>انضم إلى المجموعة</span>
-              </button>
-            )}
+            {isActive &&
+              !isMember &&
+              isApprovalMode &&
+              myJoinRequestStatus === "pending" && (
+                <div className="flex flex-1 flex-col gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+                    <Hourglass className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      طلب انضمامك قيد مراجعة منشئ المجموعة — سيصلك إشعار عند الرد.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionError(null);
+                      setConfirmCancelRequestOpen(true);
+                    }}
+                    disabled={actionLoading}
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl border border-red-200 bg-white px-3.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+                  >
+                    إلغاء الطلب
+                  </button>
+                </div>
+              )}
+
+            {isActive &&
+              !isMember &&
+              !isFull &&
+              !blockedFromJoining &&
+              !(isApprovalMode && myJoinRequestStatus === "pending") && (
+                <div className="flex flex-1 flex-col gap-2">
+                  {isApprovalMode && myJoinRequestStatus === "rejected" && (
+                    <p className="text-xs font-semibold text-stone-500">
+                      لم يتم قبول طلبك السابق لهذه المجموعة — يمكنك إرسال طلب جديد أو اختيار مجموعة أخرى.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleJoinClick}
+                    disabled={actionLoading}
+                    className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:opacity-60"
+                  >
+                    {isApprovalMode ? (
+                      <UserCheck className="h-4 w-4 text-amber-300" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" />
+                    )}
+                    <span>
+                      {isApprovalMode ? "إرسال طلب انضمام" : "انضم إلى المجموعة"}
+                    </span>
+                  </button>
+                </div>
+              )}
 
             {isActive && !isMember && sameDayOtherGroup && (
               <div className="flex flex-1 flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
@@ -684,6 +880,90 @@ export function GroupDetailClient({
             )}
           </div>
         </div>
+
+        {/* Pending Join Requests Card (Creator only, Group approval mode) */}
+        {isActive && isCreator && !isSolo && pendingRequests.length > 0 && (
+          <div className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 shadow-xs sm:p-6">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserCheck className="h-5 w-5 text-amber-600" />
+                <h2 className="text-base font-extrabold text-amber-950">
+                  طلبات الانضمام المعلّقة ({pendingRequests.length})
+                </h2>
+              </div>
+              <span className="text-[11px] font-bold text-amber-800">
+                المقاعد المتبقية: {Math.max(0, group.max_members - members.length)}
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {pendingRequests.map((req) => {
+                const reqName = req.profile?.full_name ?? "عضو رباعية";
+                const reqScore = req.profile?.completed_count ?? 0;
+                return (
+                  <div
+                    key={req.id}
+                    className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-sm font-extrabold text-amber-900">
+                        {reqName.slice(0, 1)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-extrabold text-stone-900">
+                          {reqName}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
+                          {reqScore > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-bold text-amber-700">
+                              <Award className="h-3 w-3 text-amber-600" />
+                              <span>{formatCompletedScore(reqScore)}</span>
+                            </span>
+                          ) : (
+                            <span className="text-stone-400">مستخدم جديد</span>
+                          )}
+                          <span
+                            suppressHydrationWarning
+                            className="text-stone-400"
+                          >
+                            • {formatRelativeTime(req.created_at)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={actionLoading || isFull}
+                        onClick={() => {
+                          setActionError(null);
+                          setPendingDecision({ request: req, decision: "approve" });
+                        }}
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-900 disabled:opacity-50 sm:flex-initial"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>قبول</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => {
+                          setActionError(null);
+                          setPendingDecision({ request: req, decision: "reject" });
+                        }}
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50 sm:flex-initial"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span>رفض</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Members Card (Group mode only) */}
         {!isSolo && (
@@ -973,6 +1253,40 @@ export function GroupDetailClient({
                     </button>
                   </div>
                 </div>
+
+                {editVisibility === "public" && (
+                  <div>
+                    <span className="mb-1 block text-xs font-bold text-stone-700">
+                      طريقة الانضمام للمجموعة المفتوحة
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditJoinMode("instant")}
+                        className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                          editJoinMode === "instant"
+                            ? "border-emerald-800 bg-emerald-50 text-emerald-950"
+                            : "border-stone-200 bg-white text-stone-600"
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5 text-emerald-700" />
+                        <span>انضمام مباشر</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditJoinMode("approval")}
+                        className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                          editJoinMode === "approval"
+                            ? "border-amber-600 bg-amber-50 text-amber-950"
+                            : "border-stone-200 bg-white text-stone-600"
+                        }`}
+                      >
+                        <UserCheck className="h-3.5 w-3.5 text-amber-600" />
+                        <span>بموافقة المنشئ</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -1022,14 +1336,14 @@ export function GroupDetailClient({
         </div>
       )}
 
-      {/* Confirm Join Group Modal */}
+      {/* Confirm Join / Request Join Group Modal */}
       <ConfirmModal
         open={confirmJoinOpen}
-        title="تأكيد الانضمام للمجموعة"
+        title={isApprovalMode ? "تأكيد إرسال طلب الانضمام" : "تأكيد الانضمام للمجموعة"}
         description={
           <div className="space-y-2">
             <p>
-              هل تريد الانضمام إلى مجموعة{" "}
+              {isApprovalMode ? "هل تريد إرسال طلب انضمام إلى مجموعة " : "هل تريد الانضمام إلى مجموعة "}
               <strong className="text-emerald-950">{group.mosque_name}</strong>{" "}
               يوم{" "}
               <strong className="text-emerald-950">
@@ -1038,14 +1352,64 @@ export function GroupDetailClient({
               ({formatPrayerTime(group.prayer_time)})؟
             </p>
             <p className="text-xs text-stone-500">
-              ملاحظة: يمكنك الانضمام لمجموعة واحدة فقط في كل يوم (بحد أقصى ٣ مجموعات نشطة في أيام مختلفة).
+              {isApprovalMode
+                ? "سيصل طلبك لمنشئ المجموعة ليقبله أو يرفضه (يمكنك إرسال حتى ٥ طلبات معلّقة، وبمجرد قبولك في يوم معين تُغلق تلقائياً باقي طلباتك لنفس اليوم)."
+                : "ملاحظة: يمكنك الانضمام لرباعية واحدة فقط في كل يوم (بحد أقصى ٣ رباعيات نشطة في أيام مختلفة)."}
             </p>
           </div>
         }
-        confirmLabel="نعم، تأكيد الانضمام"
+        confirmLabel={isApprovalMode ? "نعم، إرسال طلب الانضمام" : "نعم، تأكيد الانضمام"}
         loading={actionLoading}
         onConfirm={handleConfirmJoin}
         onCancel={() => setConfirmJoinOpen(false)}
+      />
+
+      {/* Confirm Cancel Own Join Request Modal */}
+      <ConfirmModal
+        open={confirmCancelRequestOpen}
+        title="تأكيد إلغاء طلب الانضمام"
+        description={`هل تريد إلغاء طلب انضمامك المعلّق إلى مجموعة «${group.mosque_name}»؟`}
+        confirmLabel="نعم، إلغاء الطلب"
+        variant="danger"
+        loading={actionLoading}
+        onConfirm={handleConfirmCancelRequest}
+        onCancel={() => setConfirmCancelRequestOpen(false)}
+      />
+
+      {/* Confirm Creator Approve / Reject Join Request Modal */}
+      <ConfirmModal
+        open={Boolean(pendingDecision)}
+        title={
+          pendingDecision?.decision === "approve"
+            ? "تأكيد قبول طلب الانضمام"
+            : "تأكيد رفض طلب الانضمام"
+        }
+        description={
+          pendingDecision?.decision === "approve" ? (
+            <p>
+              هل تريد قبول{" "}
+              <strong className="text-emerald-950">
+                {pendingDecision.request.profile?.full_name ?? "المتقدم"}
+              </strong>{" "}
+              كعضو في المجموعة؟ سيصله إشعار بالقبول وتُغلق تلقائياً باقي طلباته المرسلة لنفس هذا اليوم.
+            </p>
+          ) : (
+            <p>
+              هل تريد رفض طلب انضمام{" "}
+              <strong className="text-emerald-950">
+                {pendingDecision?.request.profile?.full_name ?? "المتقدم"}
+              </strong>
+              ؟
+            </p>
+          )
+        }
+        confirmLabel={
+          pendingDecision?.decision === "approve" ? "نعم، قبول العضو ✓" : "نعم، رفض الطلب"
+        }
+        variant={pendingDecision?.decision === "approve" ? "primary" : "danger"}
+        loading={actionLoading}
+        onConfirm={handleConfirmRespondRequest}
+        onCancel={() => setPendingDecision(null)}
       />
 
       {/* Confirm Complete Group / Solo Modal (One-time action) */}

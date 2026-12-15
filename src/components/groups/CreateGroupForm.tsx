@@ -13,6 +13,7 @@ import {
   MapPin,
   Sparkles,
   User,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
 import type {
   GroupVisibility,
+  JoinMode,
   MosqueOption,
   PrayerTime,
 } from "@/types/database";
@@ -72,9 +74,12 @@ export function CreateGroupForm({
   );
   const [maxMembers, setMaxMembers] = useState<number>(5);
   const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [joinMode, setJoinMode] = useState<JoinMode>("instant");
   const isSolo = mode === "solo";
   const effectiveVisibility: GroupVisibility = isSolo ? "solo" : visibility;
   const effectiveMaxMembers = isSolo ? 1 : maxMembers;
+  const effectiveJoinMode: JoinMode =
+    !isSolo && visibility === "public" ? joinMode : "instant";
   const [description, setDescription] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -123,6 +128,7 @@ export function CreateGroupForm({
             mosque_lng: selectedMosque.lng,
             max_members: effectiveMaxMembers,
             visibility: effectiveVisibility,
+            join_mode: effectiveJoinMode,
             description: description.trim() || null,
           }),
         });
@@ -153,6 +159,7 @@ export function CreateGroupForm({
           p_max_members: effectiveMaxMembers,
           p_visibility: effectiveVisibility,
           p_description: description.trim() || null,
+          p_join_mode: effectiveJoinMode,
         }
       );
 
@@ -380,6 +387,45 @@ export function CreateGroupForm({
                 </button>
               </div>
             </div>
+
+            {visibility === "public" && (
+              <div>
+                <span className="mb-1.5 block text-sm font-bold text-stone-700">
+                  طريقة انضمام الأعضاء
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setJoinMode("instant")}
+                    className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center text-xs font-bold transition ${
+                      joinMode === "instant"
+                        ? "border-emerald-800 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-700/20"
+                        : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    <Users className="h-4 w-4 text-emerald-700" />
+                    <span>انضمام مباشر</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setJoinMode("approval")}
+                    className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center text-xs font-bold transition ${
+                      joinMode === "approval"
+                        ? "border-amber-600 bg-amber-50 text-amber-950 ring-2 ring-amber-600/20"
+                        : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    <UserCheck className="h-4 w-4 text-amber-600" />
+                    <span>بموافقة المنشئ</span>
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] text-stone-500">
+                  {joinMode === "approval"
+                    ? "يرسل المتقدم طلب انضمام ويصلك إشعار لتقبل أو ترفض دخوله للمجموعة."
+                    : "ينضم أي مستخدم مباشرًة ما دامت هناك مقاعد متاحة."}
+                </p>
+              </div>
+            )}
           </>
         )}
 
@@ -501,7 +547,11 @@ export function CreateGroupForm({
                     ) : (
                       <>
                         <Globe className="h-3.5 w-3.5 text-emerald-700" />
-                        <span>مفتوحة</span>
+                        <span>
+                          {joinMode === "approval"
+                            ? "مفتوحة (بموافقة المنشئ)"
+                            : "مفتوحة (انضمام مباشر)"}
+                        </span>
                       </>
                     )}
                   </span>
