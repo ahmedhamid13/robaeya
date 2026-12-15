@@ -13,11 +13,20 @@ export function ThemeToggle() {
     const sync = () => {
       setIsDark(document.documentElement.classList.contains("dark"));
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_KEY) {
+        const nextDark = e.newValue === "dark";
+        document.documentElement.classList.toggle("dark", nextDark);
+        setIsDark(nextDark);
+      }
+    };
     const timer = setTimeout(sync, 0);
     window.addEventListener(THEME_EVENT, sync);
+    window.addEventListener("storage", onStorage);
     return () => {
       clearTimeout(timer);
       window.removeEventListener(THEME_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 

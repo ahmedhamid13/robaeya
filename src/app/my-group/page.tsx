@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-
-export const metadata: Metadata = {
-  title: "مجموعاتي النشطة",
-  robots: { index: false, follow: false },
-};
 import {
   Calendar,
   Clock,
@@ -22,6 +17,11 @@ import { localGetActiveGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
 import type { ActiveGroupSummary } from "@/types/database";
 import { formatArabicDate, formatPrayerTime } from "@/lib/format";
+
+export const metadata: Metadata = {
+  title: "مجموعاتي النشطة",
+  robots: { index: false, follow: false },
+};
 
 export default async function MyGroupPage() {
   let activeGroups: ActiveGroupSummary[] = [];

@@ -790,15 +790,19 @@ export function GroupDetailClient({
           </div>
         )}
       </div>
-      {/* Edit Group Modal (Mosque is locked / read-only) */}
+      {/* Edit Group Modal (Mosque & Date are locked / read-only) */}
       {editOpen && (
         <div
           role="dialog"
           aria-modal="true"
+          onClick={() => {
+            if (!editSaving) setEditOpen(false);
+          }}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
         >
           <form
             onSubmit={handleRequestSaveEdit}
+            onClick={(e) => e.stopPropagation()}
             className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl"
           >
             <div className="flex items-center justify-between">
@@ -1027,65 +1031,20 @@ export function GroupDetailClient({
       />
 
       {/* Confirm Cancel / Leave Modal */}
-      {confirmLeaveOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-        >
-          <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-red-700">
-                {isCreator ? (
-                  <XCircle className="h-5 w-5" />
-                ) : (
-                  <LogOut className="h-5 w-5" />
-                )}
-                <h3 className="text-base font-extrabold">
-                  {isCreator ? "تأكيد إلغاء المجموعة" : "تأكيد مغادرة المجموعة"}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmLeaveOpen(false)}
-                disabled={actionLoading}
-                aria-label="إغلاق"
-                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-sm leading-6 text-stone-600">
-              {isCreator
-                ? `هل أنت متأكد من إلغاء مجموعة «${group.mosque_name}» بالكامل؟ سيتم إغلاق المجموعة وتحرير جميع الأعضاء ليتمكنوا من الانضمام لمجموعات أخرى.`
-                : `هل أنت متأكد من مغادرة مجموعة «${group.mosque_name}»؟`}
-            </p>
-
-            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleLeaveOrCancel}
-                disabled={actionLoading}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-red-700 disabled:opacity-60"
-              >
-                {actionLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>
-                  {isCreator ? "نعم، إلغاء المجموعة" : "نعم، مغادرة المجموعة"}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmLeaveOpen(false)}
-                disabled={actionLoading}
-                className="flex min-h-[48px] items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
-              >
-                تراجع
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        open={confirmLeaveOpen}
+        title={isCreator ? "تأكيد إلغاء المجموعة" : "تأكيد مغادرة المجموعة"}
+        description={
+          isCreator
+            ? `هل أنت متأكد من إلغاء مجموعة «${group.mosque_name}» بالكامل؟ سيتم إغلاق المجموعة وتحرير جميع الأعضاء ليتمكنوا من الانضمام لمجموعات أخرى.`
+            : `هل أنت متأكد من مغادرة مجموعة «${group.mosque_name}»؟`
+        }
+        confirmLabel={isCreator ? "نعم، إلغاء المجموعة" : "نعم، مغادرة المجموعة"}
+        variant="danger"
+        loading={actionLoading}
+        onConfirm={handleLeaveOrCancel}
+        onCancel={() => setConfirmLeaveOpen(false)}
+      />
     </div>
   );
 }

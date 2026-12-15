@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-
-export const metadata: Metadata = {
-  title: "حسابي",
-  robots: { index: false, follow: false },
-};
 import { Award, Mail, Users } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { formatCompletedScore } from "@/lib/format";
@@ -15,6 +10,11 @@ import { createClient } from "@/lib/supabase/server";
 import { ProfileEditorClient } from "@/components/profile/ProfileEditorClient";
 import { SignOutButton } from "@/components/profile/SignOutButton";
 import type { ActiveGroupSummary } from "@/types/database";
+
+export const metadata: Metadata = {
+  title: "حسابي",
+  robots: { index: false, follow: false },
+};
 
 export default async function ProfilePage() {
   let userId = "";

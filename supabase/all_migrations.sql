@@ -201,7 +201,7 @@ DROP POLICY IF EXISTS "profiles_insert_own" ON public.profiles;
 CREATE POLICY "profiles_insert_own"
   ON public.profiles FOR INSERT
   TO authenticated
-  WITH CHECK (auth.uid() = id);
+  WITH CHECK (auth.uid() = id AND completed_count = 0);
 
 DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
 CREATE POLICY "profiles_update_own"
@@ -209,6 +209,27 @@ CREATE POLICY "profiles_update_own"
   TO authenticated
   USING (auth.uid() = id)
   WITH CHECK (auth.uid() = id);
+
+-- Prevent authenticated/anon clients from directly forging their own completed_count score
+-- (SECURITY DEFINER RPCs run as table owner and can increment completed_count legitimately)
+CREATE OR REPLACE FUNCTION public.protect_profile_completed_count()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.completed_count IS DISTINCT FROM OLD.completed_count
+     AND current_user IN ('authenticated', 'anon') THEN
+    NEW.completed_count := OLD.completed_count;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_profile_completed_count ON public.profiles;
+CREATE TRIGGER trg_protect_profile_completed_count
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.protect_profile_completed_count();
 
 -- Groups policies
 -- Public active groups are visible to anyone; private/past groups only to their members/creator.
