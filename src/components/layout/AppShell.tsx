@@ -153,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/privacy"
               className="font-semibold transition hover:text-emerald-800"
             >
-              سياسة الخصوصية
+              الخصوصية وإخلاء المسؤولية
             </Link>
           </div>
         </div>
