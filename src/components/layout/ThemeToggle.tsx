@@ -61,7 +61,7 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? "التبديل للوضع الفاتح" : "التبديل للوضع الداكن"}
       title={isDark ? "الوضع الفاتح" : "الوضع الداكن"}
-      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-600 transition hover:bg-stone-200/70 hover:text-stone-900 dark:text-stone-300 dark:hover:bg-white/10 dark:hover:text-white"
+      className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-600 transition hover:bg-stone-200/70 hover:text-stone-900 dark:text-stone-300 dark:hover:bg-white/10 dark:hover:text-white"
     >
       {isDark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5" />}
     </button>

@@ -139,18 +139,18 @@ export function GroupDetailClient({
   }, []);
 
   useEffect(() => {
+    let nextDeeds: number[] = [];
     try {
       const saved = window.localStorage.getItem(`robaeya_deeds_${group.id}`);
       if (saved) {
         const parsed = JSON.parse(saved) as number[];
-        if (Array.isArray(parsed)) {
-          const timer = setTimeout(() => setCheckedDeeds(parsed), 0);
-          return () => clearTimeout(timer);
-        }
+        if (Array.isArray(parsed)) nextDeeds = parsed;
       }
     } catch {
       // Ignore storage errors
     }
+    const timer = setTimeout(() => setCheckedDeeds(nextDeeds), 0);
+    return () => clearTimeout(timer);
   }, [group.id]);
 
   const toggleDeed = (idx: number) => {
@@ -719,7 +719,7 @@ export function GroupDetailClient({
                   <button
                     type="button"
                     onClick={handleShareInvite}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-800"
                   >
                     <Share2 className="h-4 w-4" />
                     <span>مشاركة الرابط</span>
@@ -752,7 +752,10 @@ export function GroupDetailClient({
 
           {/* Action Buttons */}
           {actionError && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+            >
               {actionError}
             </div>
           )}
@@ -1035,7 +1038,7 @@ export function GroupDetailClient({
                           <a
                             href={`tel:${member.profile.phone}`}
                             dir="ltr"
-                            className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline"
+                            className="mt-0.5 inline-flex items-center gap-1 py-1.5 text-[11px] font-semibold text-emerald-800 hover:underline"
                           >
                             <Phone className="h-3 w-3 shrink-0" />
                             <span>{member.profile.phone}</span>
@@ -1186,7 +1189,7 @@ export function GroupDetailClient({
           <form
             onSubmit={handleRequestSaveEdit}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl"
+            className="pb-safe max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-emerald-950">

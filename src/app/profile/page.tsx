@@ -46,16 +46,18 @@ export default async function ProfilePage() {
     } = await supabase.auth.getUser();
     if (!user) redirect("/login?next=/profile");
 
-    const [{ data: profile }, { data: activeData }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select(
-          "full_name, country_code, phone, completed_count, rating_sum, rating_count, avatar_url"
-        )
-        .eq("id", user.id)
-        .maybeSingle(),
-      supabase.rpc("get_my_active_groups"),
-    ]);
+    const [{ data: profile }, { data: activeData }, { data: myPhone }] =
+      await Promise.all([
+        supabase
+          .from("profiles")
+          .select(
+            "full_name, country_code, completed_count, rating_sum, rating_count, avatar_url"
+          )
+          .eq("id", user.id)
+          .maybeSingle(),
+        supabase.rpc("get_my_active_groups"),
+        supabase.rpc("get_my_phone"),
+      ]);
 
     userId = user.id;
     userEmail = user.email ?? "";
@@ -65,7 +67,7 @@ export default async function ProfilePage() {
       user.email?.split("@")[0] ||
       "مستخدم رباعية";
     countryCode = profile?.country_code || "EG";
-    phone = (profile?.phone as string | null | undefined) ?? null;
+    phone = (myPhone as string | null | undefined) ?? null;
     completedCount = Number(profile?.completed_count ?? 0);
     ratingSum = Number(profile?.rating_sum ?? 0);
     ratingCount = Number(profile?.rating_count ?? 0);
@@ -92,9 +94,11 @@ export default async function ProfilePage() {
             <p className="truncate text-lg font-bold text-stone-900">
               {displayName}
             </p>
-            <p className="flex items-center gap-1.5 truncate text-xs text-stone-500">
+            <p className="flex items-center gap-1.5 text-xs text-stone-500">
               <Mail className="h-3.5 w-3.5 shrink-0" />
-              <span dir="ltr">{userEmail}</span>
+              <span dir="ltr" className="min-w-0 truncate">
+                {userEmail}
+              </span>
             </p>
           </div>
         </div>

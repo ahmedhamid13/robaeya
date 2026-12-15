@@ -44,6 +44,7 @@ export function BottomNav({ isAuthenticated }: { isAuthenticated: boolean }) {
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold transition active:scale-95 ${
                 active
                   ? "text-emerald-800"

@@ -35,7 +35,7 @@ export function TopNav({
           <RobaeyaLogo size="sm" />
         </Link>
 
-        <nav className="flex items-center gap-1">
+        <nav aria-label="التنقل الرئيسي" className="flex items-center gap-1">
           {navItems.map(({ href, label, icon: Icon }) => {
             const active =
               pathname === href ||
@@ -46,6 +46,7 @@ export function TopNav({
               <Link
                 key={href}
                 href={href}
+                aria-current={active ? "page" : undefined}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                   active
                     ? "bg-emerald-100/80 text-emerald-900"

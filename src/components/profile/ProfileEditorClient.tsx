@@ -155,7 +155,7 @@ export function ProfileEditorClient({
           className="mb-1.5 block text-sm font-semibold text-stone-700"
         >
           رقم المحمول{" "}
-          <span className="text-xs font-normal text-stone-400">
+          <span className="text-xs font-normal text-stone-500">
             (اختياري — يظهر لأعضاء مجموعتك فقط عند التفعيل)
           </span>
         </label>
@@ -176,10 +176,10 @@ export function ProfileEditorClient({
               setError(null);
             }}
             placeholder={selectedCountry.mobileExample}
-            className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
           />
         </div>
-        <p className="mt-1 text-[11px] text-stone-400">
+        <p className="mt-1 text-[11px] text-stone-500">
           مثال لـ {selectedCountry.nameAr}:{" "}
           <span dir="ltr" className="font-mono">
             {selectedCountry.mobileExample}
@@ -201,7 +201,11 @@ export function ProfileEditorClient({
         <span>{saved ? "تم الحفظ" : "حفظ التعديلات"}</span>
       </button>
 
-      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs font-semibold text-red-600">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

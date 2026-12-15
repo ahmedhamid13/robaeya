@@ -114,7 +114,10 @@ export function MemberRatingsCard({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+        >
           {error}
         </div>
       )}
@@ -144,10 +147,16 @@ export function MemberRatingsCard({
 
                   {already ? (
                     <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-0.5" dir="ltr">
+                      <div
+                        role="img"
+                        aria-label={`${already.rating} من 5 نجوم`}
+                        className="flex items-center gap-0.5"
+                        dir="ltr"
+                      >
                         {[1, 2, 3, 4, 5].map((s) => (
                           <Star
                             key={s}
+                            aria-hidden="true"
                             className={`h-4 w-4 ${
                               s <= already.rating
                                 ? "fill-amber-400 text-amber-500"
@@ -164,21 +173,44 @@ export function MemberRatingsCard({
                       </span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1" dir="ltr">
+                    <div
+                      role="radiogroup"
+                      aria-label={`تقييم ${name} من ٥ نجوم`}
+                      className="flex items-center gap-0.5"
+                      dir="ltr"
+                    >
                       {[1, 2, 3, 4, 5].map((starVal) => (
                         <button
                           key={starVal}
                           type="button"
+                          role="radio"
+                          aria-checked={starVal === selectedStars}
                           onClick={() =>
                             setDraftStars((prev) => ({
                               ...prev,
                               [member.user_id]: starVal,
                             }))
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+                              e.preventDefault();
+                              setDraftStars((prev) => ({
+                                ...prev,
+                                [member.user_id]: Math.min(5, (prev[member.user_id] ?? 0) + 1),
+                              }));
+                            } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+                              e.preventDefault();
+                              setDraftStars((prev) => ({
+                                ...prev,
+                                [member.user_id]: Math.max(1, (prev[member.user_id] ?? 2) - 1),
+                              }));
+                            }
+                          }}
                           aria-label={`${starVal} من 5 نجوم`}
-                          className="rounded-lg p-1 transition hover:scale-110"
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg transition hover:scale-110"
                         >
                           <Star
+                            aria-hidden="true"
                             className={`h-6 w-6 transition ${
                               starVal <= selectedStars
                                 ? "fill-amber-400 text-amber-500"
@@ -195,13 +227,14 @@ export function MemberRatingsCard({
                   <div className="mt-3 flex flex-col gap-2.5 border-t border-stone-200/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
                     <button
                       type="button"
+                      aria-pressed={isAnon}
                       onClick={() =>
                         setDraftAnon((prev) => ({
                           ...prev,
                           [member.user_id]: !isAnon,
                         }))
                       }
-                      className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                         isAnon
                           ? "border-amber-300 bg-amber-50 text-amber-900"
                           : "border-stone-200 bg-white text-stone-600 hover:bg-stone-100"
@@ -232,7 +265,7 @@ export function MemberRatingsCard({
                           isAnonymous: isAnon,
                         });
                       }}
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-1.5 text-xs font-extrabold text-white transition hover:bg-emerald-900 disabled:opacity-45"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-1.5 text-xs font-extrabold text-white transition hover:bg-emerald-900 disabled:opacity-45"
                     >
                       <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
                       <span>إرسال التقييم</span>
@@ -259,10 +292,16 @@ export function MemberRatingsCard({
                 <span className="truncate text-xs font-bold text-stone-800">
                   {r.is_anonymous ? "عضو مجهول" : (r.rater_name ?? "عضو رباعية")}
                 </span>
-                <div className="flex items-center gap-0.5" dir="ltr">
+                <div
+                  role="img"
+                  aria-label={`${r.rating} من 5 نجوم`}
+                  className="flex items-center gap-0.5"
+                  dir="ltr"
+                >
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star
                       key={s}
+                      aria-hidden="true"
                       className={`h-3.5 w-3.5 ${
                         s <= r.rating
                           ? "fill-amber-400 text-amber-500"

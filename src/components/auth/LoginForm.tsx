@@ -324,7 +324,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
                 className="mb-1.5 block text-sm font-semibold text-stone-700"
               >
                 رقم المحمول{" "}
-                <span className="text-xs font-normal text-stone-400">
+                <span className="text-xs font-normal text-stone-500">
                   (اختياري — للتواصل مع أعضاء مجموعتك فقط)
                 </span>
               </label>
@@ -344,7 +344,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
                     setError(null);
                   }}
                   placeholder={selectedCountry.mobileExample}
-                  className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                  className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
                 />
               </div>
             </div>

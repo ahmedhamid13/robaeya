@@ -18,7 +18,7 @@ interface ConfirmModalProps {
 const VARIANT_CLASSES = {
   primary: "bg-emerald-800 hover:bg-emerald-900 text-white",
   danger: "bg-red-600 hover:bg-red-700 text-white",
-  amber: "bg-amber-600 hover:bg-amber-700 text-white",
+  amber: "bg-amber-700 hover:bg-amber-800 text-white",
 };
 
 export function ConfirmModal({
@@ -66,7 +66,7 @@ export function ConfirmModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="pb-safe w-full max-w-md rounded-t-3xl bg-white px-6 pt-3 pb-6 shadow-2xl sm:rounded-3xl sm:pt-6"
+        className="pb-safe max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-6 pt-3 pb-6 shadow-2xl sm:rounded-3xl sm:pt-6"
       >
         {/* Mobile bottom-sheet handle */}
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-stone-200 sm:hidden" />
@@ -80,7 +80,7 @@ export function ConfirmModal({
             onClick={onCancel}
             disabled={loading}
             aria-label="إغلاق"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-50"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>

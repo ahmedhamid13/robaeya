@@ -130,7 +130,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
     supabase
       .from("group_members")
       .select(
-        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, phone, avatar_url)"
+        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, avatar_url)"
       )
       .eq("group_id", id)
       .order("joined_at", { ascending: true }),
@@ -160,9 +160,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
             completed_count: Number(rawProfile.completed_count ?? 0),
             rating_sum: Number(rawProfile.rating_sum ?? 0),
             rating_count: Number(rawProfile.rating_count ?? 0),
-            phone: isMember
-              ? ((rawProfile.phone as string | null | undefined) ?? null)
-              : null,
+            phone: null as string | null,
             avatar_url: (rawProfile.avatar_url as string | null) ?? null,
           }
         : null,
@@ -190,6 +188,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
       creatorReqRes,
       myReqRes,
       ratingsRes,
+      phonesRes,
     ] = await Promise.all([
       isMember
         ? supabase
@@ -231,7 +230,24 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
       isMember && group.visibility !== "solo"
         ? supabase.rpc("get_group_my_ratings", { p_group_id: id })
         : Promise.resolve({ data: null }),
+      isMember
+        ? supabase.rpc("get_group_member_phones", { p_group_id: id })
+        : Promise.resolve({ data: null }),
     ]);
+
+    if (phonesRes.data && Array.isArray(phonesRes.data)) {
+      const phoneMap = new Map(
+        (phonesRes.data as { user_id: string; phone: string }[]).map((r) => [
+          r.user_id,
+          r.phone,
+        ])
+      );
+      for (const m of members) {
+        if (m.profile) {
+          m.profile.phone = phoneMap.get(m.user_id) ?? null;
+        }
+      }
+    }
 
     if (ratingsRes.data && Array.isArray(ratingsRes.data)) {
       for (const row of ratingsRes.data as {

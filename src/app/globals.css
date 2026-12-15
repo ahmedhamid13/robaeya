@@ -32,6 +32,24 @@ body {
   transition: background-color 180ms ease, color 180ms ease;
 }
 
+/* Accessible keyboard focus-visible indicator across all interactive controls */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #047857;
+  outline-offset: 2px;
+}
+
+html.dark a:focus-visible,
+html.dark button:focus-visible,
+html.dark input:focus-visible,
+html.dark select:focus-visible,
+html.dark textarea:focus-visible {
+  outline-color: #34d399;
+}
+
 /* Safe area utility for notched mobile devices (Tailwind v4 layered utility) */
 @utility pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
@@ -149,6 +167,10 @@ html.dark .bg-islamic-pattern {
     color: #6ee7b7;
   }
 
+  html.dark .text-emerald-700 {
+    color: #34d399;
+  }
+
   html.dark .text-stone-800,
   html.dark .text-stone-700 {
     color: #d6dcd8;
@@ -160,7 +182,7 @@ html.dark .bg-islamic-pattern {
   }
 
   html.dark .text-stone-400 {
-    color: #778b81;
+    color: #8fa399;
   }
 
   html.dark .text-amber-950,
@@ -221,6 +243,7 @@ html.dark .bg-islamic-pattern {
   html.dark .bg-emerald-800,
   html.dark .bg-emerald-900,
   html.dark .bg-amber-600,
+  html.dark .bg-amber-700,
   html.dark .bg-red-600 {
     color: #ffffff;
   }
@@ -235,6 +258,6 @@ html.dark .bg-islamic-pattern {
 
   html.dark input::placeholder,
   html.dark textarea::placeholder {
-    color: #73887e;
+    color: #8fa399;
   }
 }

@@ -153,11 +153,11 @@ export function NearbyGroupsClient({
   ]);
 
   const requestLocation = useCallback(() => {
-    setLoading(true);
     setLocationLabel("جاري تحديد موقعك...");
     if (!("geolocation" in navigator)) {
       setCoords(DEFAULT_COORDS);
       setLocationLabel(`${DEFAULT_CITY_LABEL} (الموقع الافتراضي)`);
+      setLoading(false);
       return;
     }
 
@@ -165,6 +165,7 @@ export function NearbyGroupsClient({
       (pos) => {
         if (!mountedRef.current) return;
         const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setLoading(true);
         setCoords(next);
         setLocationLabel("حسب موقعك الحالي");
       },
@@ -172,6 +173,7 @@ export function NearbyGroupsClient({
         if (!mountedRef.current) return;
         setCoords(DEFAULT_COORDS);
         setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
+        setLoading(false);
       },
       { timeout: 7000, maximumAge: 60000 }
     );
@@ -366,6 +368,7 @@ export function NearbyGroupsClient({
       <div className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs">
         <button
           type="button"
+          aria-expanded={codeDrawerOpen}
           onClick={() => setCodeDrawerOpen((v) => !v)}
           className="flex min-h-[50px] w-full items-center justify-between gap-2 px-4 py-3 text-right transition hover:bg-stone-50"
         >
@@ -394,6 +397,7 @@ export function NearbyGroupsClient({
               <input
                 type="text"
                 dir="ltr"
+                aria-label="كود الدعوة للمجموعة المقفولة"
                 value={inviteCode}
                 onChange={(e) => {
                   setInviteCode(e.target.value.toUpperCase());
@@ -406,14 +410,14 @@ export function NearbyGroupsClient({
               <button
                 type="submit"
                 disabled={joiningCode || !inviteCode.trim()}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-amber-700 disabled:opacity-50"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-amber-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-amber-800 disabled:opacity-50"
               >
                 {joiningCode && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>انضم بالكود</span>
               </button>
             </form>
             {codeError && (
-              <p className="mt-2 text-xs font-medium text-red-600">
+              <p role="alert" className="mt-2 text-xs font-medium text-red-600">
                 {codeError}
               </p>
             )}
@@ -429,27 +433,30 @@ export function NearbyGroupsClient({
             <Search className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
             <input
               type="text"
+              aria-label="البحث باسم المسجد أو المنطقة أو وصف الرباعية"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="ابحث باسم المسجد، المنطقة، أو وصف الرباعية..."
-              className="min-h-[44px] w-full rounded-xl border border-stone-200 bg-stone-50/60 py-2 pr-10 pl-9 text-sm text-stone-900 outline-none transition focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15"
+              className="min-h-[44px] w-full rounded-xl border border-stone-200 bg-stone-50/60 py-2 pr-10 pl-10 text-sm text-stone-900 outline-none transition focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15"
             />
             {searchText && (
               <button
                 type="button"
                 onClick={() => setSearchText("")}
                 aria-label="مسح البحث"
-                className="absolute top-1/2 left-2.5 -translate-y-1/2 rounded-full p-1 text-stone-400 hover:bg-stone-200/70 hover:text-stone-700"
+                className="absolute top-1/2 left-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-stone-700"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
 
           <button
             type="button"
+            aria-label="فلاتر وترتيب المجموعات"
+            aria-expanded={filtersExpanded}
             onClick={() => setFiltersExpanded((v) => !v)}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
               filtersExpanded || activeFilterCount > 0
                 ? "border-emerald-700 bg-emerald-50 text-emerald-900"
                 : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
@@ -478,9 +485,10 @@ export function NearbyGroupsClient({
               key={opt.value}
               type="button"
               onClick={() => setPrayerFilter(opt.value)}
-              className={`min-h-[34px] rounded-xl px-3 py-1 text-xs font-bold transition ${
+              aria-pressed={prayerFilter === opt.value}
+              className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 prayerFilter === opt.value
-                  ? "bg-amber-600 text-white shadow-2xs"
+                  ? "bg-amber-700 text-white shadow-2xs"
                   : "bg-stone-100 text-stone-600 hover:bg-stone-200/70"
               }`}
             >
@@ -535,10 +543,11 @@ export function NearbyGroupsClient({
             <Calendar className="h-4 w-4 text-emerald-700" />
             <input
               type="date"
+              aria-label="اختر تاريخاً محدداً للتصفية"
               min={todayISO}
               value={customDate}
               onChange={(e) => setCustomDate(e.target.value)}
-              className="min-h-[40px] rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 outline-none focus:border-emerald-700"
+              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 outline-none focus:border-emerald-700"
             />
           </div>
         )}
@@ -620,7 +629,7 @@ export function NearbyGroupsClient({
             />
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex max-w-full min-w-0 items-center gap-1 overflow-x-auto">
             {RADIUS_PRESETS.map((r) => (
               <button
                 key={r}
@@ -668,17 +677,20 @@ export function NearbyGroupsClient({
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded-3xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"
+        >
           {error}
         </div>
       ) : filteredGroups.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-stone-300 bg-white px-6 py-14 text-center">
           <MapPin className="h-10 w-10 text-emerald-700/50" />
-          <h3 className="mt-3 text-base font-extrabold text-stone-800">
+          <h2 className="mt-3 text-base font-extrabold text-stone-800">
             {groups.length > 0
               ? "لا توجد مجموعات تطابق الفلاتر المختارة"
               : `لا توجد مجموعات مفتوحة في نطاق ${radiusKm} كم حالياً`}
-          </h3>
+          </h2>
           <p className="mt-1 max-w-sm text-xs leading-6 text-stone-500">
             {groups.length > 0
               ? "جرّب تغيير وقت الصلاة أو اليوم أو مسح الفلاتر لعرض كل المجموعات القريبة."
@@ -742,9 +754,9 @@ export function NearbyGroupsClient({
 
                   {/* Mosque Name */}
                   <div>
-                    <h3 className="line-clamp-1 text-base font-extrabold text-emerald-950 group-hover:text-emerald-800">
+                    <h2 className="line-clamp-1 text-base font-extrabold text-emerald-950 group-hover:text-emerald-800">
                       {group.mosque_name}
-                    </h3>
+                    </h2>
                     {group.mosque_address && (
                       <p className="mt-0.5 line-clamp-1 text-xs text-stone-500">
                         {group.mosque_address}

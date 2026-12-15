@@ -458,7 +458,10 @@ export function CreateGroupForm({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+          >
             {error}
           </div>
         )}
@@ -482,9 +485,15 @@ export function CreateGroupForm({
       <div
         role="dialog"
         aria-modal="true"
+        onClick={() => {
+          if (!submitting) setConfirmOpen(false);
+        }}
         className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       >
-        <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="pb-safe max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl"
+        >
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-emerald-700" />

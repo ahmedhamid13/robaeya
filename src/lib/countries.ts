@@ -194,8 +194,10 @@ export function getCountryByCode(code?: string | null): CountryOption {
 }
 
 function normalizePhoneDigits(raw: string): string {
-  // Convert Arabic-Indic (٠-٩) and Persian (۰-۹) digits to ASCII digits
+  // Strip invisible Unicode bidi/LTR/RTL formatting marks (often copied from WhatsApp/iOS Contacts)
+  // and convert Arabic-Indic (٠-٩) / Persian (۰-۹) digits to ASCII digits
   return raw
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\u00A0]/g, "")
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .trim();
@@ -246,11 +248,12 @@ export function validateAndFormatMobilePhone(
       };
     }
     cleaned = cleaned.slice(country.dialCode.length);
-  } else if (
-    cleaned.startsWith(country.dialCode) &&
-    country.mobileRegex.test(cleaned.slice(country.dialCode.length))
-  ) {
-    cleaned = cleaned.slice(country.dialCode.length);
+  } else if (cleaned.startsWith(country.dialCode)) {
+    const rest = cleaned.slice(country.dialCode.length);
+    const restNoZero = rest.startsWith("0") ? rest.slice(1) : rest;
+    if (country.mobileRegex.test(restNoZero)) {
+      cleaned = restNoZero;
+    }
   }
 
   // Strip single national trunk '0' (e.g. 010... -> 10..., 050... -> 50...)

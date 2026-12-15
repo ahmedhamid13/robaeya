@@ -201,7 +201,7 @@ export default async function MyGroupPage() {
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
                 {g.visibility === "solo" ? (
                   <span className="flex items-center gap-1.5 text-xs font-bold text-stone-600">
                     <User className="h-4 w-4 text-amber-600" />

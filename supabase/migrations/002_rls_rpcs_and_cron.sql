@@ -571,12 +571,13 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_creator_id uuid;
   v_status text;
+  v_event_date date;
 BEGIN
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION 'يجب تسجيل الدخول أولاً.';
   END IF;
 
-  SELECT creator_id, status INTO v_creator_id, v_status
+  SELECT creator_id, status, event_date INTO v_creator_id, v_status, v_event_date
   FROM public.groups
   WHERE id = p_group_id
   FOR UPDATE;
@@ -585,14 +586,18 @@ BEGIN
     RAISE EXCEPTION 'المجموعة غير موجودة.';
   END IF;
 
-  IF v_creator_id = v_user_id THEN
-    IF v_status <> 'active' THEN
-      RETURN 'cancelled';
-    END IF;
+  IF v_status <> 'active' OR v_event_date < public.robaeya_today() THEN
+    RAISE EXCEPTION 'لا يمكن إلغاء أو مغادرة مجموعة منتهية أو مكتملة.';
+  END IF;
 
+  IF v_creator_id = v_user_id THEN
     UPDATE public.groups
     SET status = 'cancelled'
     WHERE id = p_group_id;
+
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE group_id = p_group_id AND status = 'pending';
 
     INSERT INTO public.notifications (user_id, group_id, title, body)
     SELECT
@@ -720,6 +725,17 @@ BEGIN
   WHERE id = p_group_id
   RETURNING * INTO v_group;
 
+  IF v_group.visibility <> 'public' THEN
+    -- Clear pending join requests when switching away from public approval mode
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE group_id = p_group_id AND status = 'pending';
+  ELSIF v_join_mode <> 'approval' OR v_member_count >= p_max_members THEN
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE group_id = p_group_id AND status = 'pending';
+  END IF;
+
   -- Notify all other group members (simple non-live notification)
   INSERT INTO public.notifications (user_id, group_id, title, body)
   SELECT
@@ -773,6 +789,11 @@ BEGIN
   UPDATE public.groups
   SET status = 'completed'
   WHERE id = p_group_id;
+
+  -- Auto-close any remaining pending join requests for this completed group
+  UPDATE public.group_join_requests
+  SET status = 'cancelled', responded_at = now()
+  WHERE group_id = p_group_id AND status = 'pending';
 
   -- Increment trust score (+1) and notify members ONLY for group Roba'eyas (not solo)
   IF v_group.visibility <> 'solo' THEN
@@ -888,12 +909,14 @@ BEGIN
     RAISE EXCEPTION 'اكتمل عدد أفراد هذه المجموعة بالفعل.';
   END IF;
 
-  -- Enforce max 5 active pending join requests per user across all open active groups
+  -- Enforce max 5 active pending join requests per user across open approval-mode active groups
   SELECT count(*) INTO v_pending_count
   FROM public.group_join_requests r
   JOIN public.groups g ON g.id = r.group_id
   WHERE r.user_id = v_user_id
     AND r.status = 'pending'
+    AND g.visibility = 'public'
+    AND g.join_mode = 'approval'
     AND g.status = 'active'
     AND g.event_date >= public.robaeya_today();
 
@@ -974,18 +997,16 @@ BEGIN
     RAISE EXCEPTION 'قرار غير صالح.';
   END IF;
 
-  SELECT * INTO v_req
+  -- Read requester & group IDs first without locking groups, then lock in consistent order (user -> group -> request) to avoid deadlocks
+  SELECT user_id, group_id INTO v_req.user_id, v_req.group_id
   FROM public.group_join_requests
-  WHERE id = p_request_id
-  FOR UPDATE;
+  WHERE id = p_request_id;
 
-  IF v_req.id IS NULL THEN
+  IF v_req.user_id IS NULL THEN
     RAISE EXCEPTION 'طلب الانضمام غير موجود.';
   END IF;
 
-  IF v_req.status <> 'pending' THEN
-    RAISE EXCEPTION 'تم التعامل مع هذا الطلب مسبقاً أو تم إلغاؤه.';
-  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext(v_req.user_id::text));
 
   SELECT * INTO v_group
   FROM public.groups
@@ -996,12 +1017,25 @@ BEGIN
     RAISE EXCEPTION 'منشئ المجموعة فقط يمكنه قبول أو رفض طلبات الانضمام.';
   END IF;
 
+  SELECT * INTO v_req
+  FROM public.group_join_requests
+  WHERE id = p_request_id
+  FOR UPDATE;
+
+  IF v_req.status <> 'pending' THEN
+    RAISE EXCEPTION 'تم التعامل مع هذا الطلب مسبقاً أو تم إلغاؤه.';
+  END IF;
+
   IF v_group.status <> 'active' OR v_group.event_date < public.robaeya_today() THEN
     RAISE EXCEPTION 'هذه المجموعة منتهية أو مغلقة.';
   END IF;
 
-  -- Serialize concurrent approvals for the requester
-  PERFORM pg_advisory_xact_lock(hashtext(v_req.user_id::text));
+  IF v_group.visibility <> 'public' OR v_group.join_mode <> 'approval' THEN
+    UPDATE public.group_join_requests
+    SET status = 'cancelled', responded_at = now()
+    WHERE id = p_request_id;
+    RAISE EXCEPTION 'هذه المجموعة لم تعد تستخدم نظام طلبات الانضمام.';
+  END IF;
 
   IF p_decision = 'reject' THEN
     UPDATE public.group_join_requests
@@ -1122,7 +1156,7 @@ BEGIN
     RAISE EXCEPTION 'لا يمكنك تقييم نفسك.';
   END IF;
 
-  IF p_rating < 1 OR p_rating > 5 THEN
+  IF p_rating IS NULL OR p_rating < 1 OR p_rating > 5 THEN
     RAISE EXCEPTION 'التقييم يجب أن يكون من ١ إلى ٥ نجوم.';
   END IF;
 
@@ -1246,6 +1280,33 @@ AS $$
   ORDER BY created_at DESC;
 $$;
 
+-- 4i. PII-safe phone accessors (replaces direct SELECT on profiles.phone)
+CREATE OR REPLACE FUNCTION public.get_my_phone()
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT phone FROM public.profiles WHERE id = auth.uid();
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_group_member_phones(p_group_id uuid)
+RETURNS TABLE (user_id uuid, phone text)
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT gm.user_id, p.phone
+  FROM public.group_members gm
+  JOIN public.profiles p ON p.id = gm.user_id
+  WHERE gm.group_id = p_group_id
+    AND auth.uid() IS NOT NULL
+    AND public.is_group_member(p_group_id, auth.uid())
+    AND p.phone IS NOT NULL;
+$$;
+
 -- 5. Nearby open active groups with available seats
 DROP FUNCTION IF EXISTS public.get_nearby_groups(double precision, double precision, double precision);
 CREATE OR REPLACE FUNCTION public.get_nearby_groups(
@@ -1367,6 +1428,10 @@ EXCEPTION
 END;
 $$;
 
+-- Restrict profile SELECT so authenticated users cannot directly dump other users' phone numbers
+REVOKE SELECT ON public.profiles FROM authenticated, anon;
+GRANT SELECT (id, full_name, country_code, completed_count, rating_sum, rating_count, avatar_url, created_at) ON public.profiles TO authenticated;
+
 -- Restrict notification updates strictly to the is_read column
 REVOKE UPDATE ON public.notifications FROM authenticated;
 GRANT UPDATE (is_read) ON public.notifications TO authenticated;
@@ -1388,6 +1453,8 @@ REVOKE ALL ON FUNCTION public.cancel_join_request(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.respond_join_request(uuid, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.submit_member_rating(uuid, uuid, smallint, boolean) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_group_my_ratings(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_my_phone() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_group_member_phones(uuid) FROM PUBLIC, anon;
 
 -- Grants for client-callable RPCs
 GRANT EXECUTE ON FUNCTION public.get_my_active_group_id() TO authenticated;
@@ -1402,4 +1469,6 @@ GRANT EXECUTE ON FUNCTION public.cancel_join_request(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.respond_join_request(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_member_rating(uuid, uuid, smallint, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_group_my_ratings(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_my_phone() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_group_member_phones(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_groups(double precision, double precision, double precision) TO authenticated, anon;
