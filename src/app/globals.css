@@ -53,8 +53,8 @@ html.dark .bg-islamic-pattern {
   );
 }
 
-/* Cohesive emerald-charcoal Dark Mode surface & typography overrides (layered so explicit dark: utilities win) */
-@layer components {
+/* Cohesive emerald-charcoal Dark Mode surface & typography overrides (in @layer utilities so specificity beats base utilities) */
+@layer utilities {
   html.dark .bg-\[\#faf8f5\] {
     background-color: #0c1411;
   }
