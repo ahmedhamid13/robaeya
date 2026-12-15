@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Globe, Loader2, Lock, Mail, Phone, User } from "lucide-react";
 import {
@@ -27,6 +28,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   const selectedCountry = getCountryByCode(countryCode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  const policyCheckboxRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(
@@ -36,9 +39,17 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
   );
   const [notice, setNotice] = useState<string | null>(null);
 
+  const ensurePoliciesAccepted = (): boolean => {
+    if (acceptedPolicies) return true;
+    setError("يرجى الموافقة على سياسة الخصوصية وإخلاء المسؤولية أولاً للمتابعة.");
+    policyCheckboxRef.current?.focus();
+    return false;
+  };
+
   const handleGoogleSignIn = async () => {
     setError(null);
     setNotice(null);
+    if (!ensurePoliciesAccepted()) return;
     setGoogleLoading(true);
     try {
       const supabase = createClient();
@@ -63,6 +74,8 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     e.preventDefault();
     setError(null);
     setNotice(null);
+
+    if (!ensurePoliciesAccepted()) return;
 
     if (!email.trim() || !password) {
       setError("يرجى إدخال البريد الإلكتروني وكلمة المرور.");
@@ -199,10 +212,50 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         </button>
       </div>
 
+      {/* Policy & Disclaimer Agreement */}
+      <label
+        htmlFor="acceptPolicies"
+        className={`flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed transition ${
+          acceptedPolicies
+            ? "border-emerald-200 bg-emerald-50/60 text-stone-700"
+            : "border-stone-200 bg-stone-50/70 text-stone-600 hover:border-stone-300"
+        }`}
+      >
+        <input
+          ref={policyCheckboxRef}
+          id="acceptPolicies"
+          type="checkbox"
+          checked={acceptedPolicies}
+          onChange={(e) => {
+            setAcceptedPolicies(e.target.checked);
+            if (e.target.checked) setError(null);
+          }}
+          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-stone-300 accent-emerald-800"
+        />
+        <span>
+          أوافق على{" "}
+          <Link
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="font-bold text-emerald-800 underline underline-offset-2 hover:text-emerald-950"
+          >
+            سياسة الخصوصية وإخلاء المسؤولية
+          </Link>{" "}
+          الخاصة بالتطبيق.
+        </span>
+      </label>
+
       {/* Google OAuth Button */}
       {IS_LOCAL_MODE ? (
         <a
           href={`/api/local/auth/google?next=${encodeURIComponent(nextPath)}`}
+          onClick={(e) => {
+            if (!ensurePoliciesAccepted()) {
+              e.preventDefault();
+            }
+          }}
           className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-bold text-stone-800 shadow-xs transition hover:bg-stone-50"
         >
           <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
@@ -401,13 +454,20 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+          >
             {error}
           </div>
         )}
 
         {notice && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
+          >
             {notice}
           </div>
         )}
