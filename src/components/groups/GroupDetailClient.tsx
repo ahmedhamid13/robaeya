@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import {
   Award,
   Calendar,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Clock,
@@ -18,6 +19,7 @@ import {
   Lock,
   LogOut,
   MapPin,
+  MessageCircle,
   Pencil,
   Phone,
   Share2,
@@ -69,6 +71,11 @@ import {
   isGroupDateActive,
   translateError,
 } from "@/lib/format";
+import {
+  buildGroupShareMessage,
+  buildWhatsAppShareUrl,
+  downloadGroupIcs,
+} from "@/lib/share-calendar";
 
 interface GroupDetailClientProps {
   group: RobaeyaGroup;
@@ -129,12 +136,18 @@ export function GroupDetailClient({
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [calendarSaved, setCalendarSaved] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const calendarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [checkedDeeds, setCheckedDeeds] = useState<number[]>([]);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+      if (calendarTimerRef.current) clearTimeout(calendarTimerRef.current);
     };
   }, []);
 
@@ -566,16 +579,21 @@ export function GroupDetailClient({
     if (ok) triggerCopiedState();
   };
 
-  const handleShareInvite = async () => {
-    if (!group.invite_code) return;
-    const shareUrl = `${window.location.origin}/join?code=${group.invite_code}`;
-    const text = `دعوة للانضمام لمجموعة رباعية في ${group.mosque_name} (${formatArabicDate(
-      group.event_date
-    )} - ${formatPrayerTime(group.prayer_time)}). كود الدعوة: ${group.invite_code}`;
+  const canShareGroup =
+    isActive && !isSolo && (group.visibility === "public" || isMember);
+  const includeInviteInShare =
+    group.visibility === "private" && isMember && Boolean(group.invite_code);
+
+  const handleShareGroup = async () => {
+    const { title, text, url, fullMessage } = buildGroupShareMessage(
+      group,
+      window.location.origin,
+      includeInviteInShare
+    );
 
     if (navigator.share) {
       try {
-        await navigator.share({ title: "دعوة مجموعة رباعية", text, url: shareUrl });
+        await navigator.share({ title, text, url });
         return;
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -583,8 +601,32 @@ export function GroupDetailClient({
         }
       }
     }
-    const ok = await copyTextSafe(`${text}\n${shareUrl}`);
-    if (ok) triggerCopiedState();
+    const ok = await copyTextSafe(fullMessage);
+    if (ok) {
+      setShareCopied(true);
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = setTimeout(() => setShareCopied(false), 2500);
+    }
+  };
+
+  const handleWhatsAppShare = () => {
+    const { fullMessage } = buildGroupShareMessage(
+      group,
+      window.location.origin,
+      includeInviteInShare
+    );
+    window.open(
+      buildWhatsAppShareUrl(fullMessage),
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
+  const handleDownloadCalendar = () => {
+    downloadGroupIcs(group, window.location.origin);
+    setCalendarSaved(true);
+    if (calendarTimerRef.current) clearTimeout(calendarTimerRef.current);
+    calendarTimerRef.current = setTimeout(() => setCalendarSaved(false), 2500);
   };
 
   return (
@@ -664,11 +706,57 @@ export function GroupDetailClient({
             </p>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-stone-700">
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-stone-50 px-3 py-2 text-xs font-bold">
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 text-sm font-semibold text-stone-700">
+            <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-stone-50 px-3 py-2 text-xs font-bold">
               <Calendar className="h-4 w-4 text-emerald-700" />
               <span>{formatArabicDate(group.event_date)}</span>
             </span>
+
+            {isActive && (
+              <button
+                type="button"
+                onClick={handleDownloadCalendar}
+                aria-label="إضافة موعد الرباعية للتقويم"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:border-emerald-300 hover:bg-emerald-50/60 hover:text-emerald-900"
+              >
+                {calendarSaved ? (
+                  <Check className="h-4 w-4 text-emerald-700" />
+                ) : (
+                  <CalendarPlus className="h-4 w-4 text-emerald-700" />
+                )}
+                <span>
+                  {calendarSaved ? "تم تنزيل ملف التقويم" : "أضف للتقويم"}
+                </span>
+              </button>
+            )}
+
+            {canShareGroup && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleWhatsAppShare}
+                  aria-label="مشاركة المجموعة عبر واتساب"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100"
+                >
+                  <MessageCircle className="h-4 w-4 text-emerald-700" />
+                  <span>واتساب</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShareGroup}
+                  aria-label="مشاركة دعوة المجموعة"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:border-emerald-300 hover:bg-stone-50"
+                >
+                  {shareCopied ? (
+                    <Check className="h-4 w-4 text-emerald-700" />
+                  ) : (
+                    <Share2 className="h-4 w-4 text-emerald-700" />
+                  )}
+                  <span>{shareCopied ? "تم نسخ الدعوة" : "مشاركة"}</span>
+                </button>
+              </>
+            )}
           </div>
 
           {/* Free interactive mosque location preview ($0 cost) */}
@@ -703,28 +791,18 @@ export function GroupDetailClient({
                 >
                   {group.invite_code}
                 </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyInvite}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-stone-800 ring-1 ring-stone-200 transition hover:bg-stone-50"
-                  >
-                    {copied ? (
-                      <Check className="h-4 w-4 text-emerald-700" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                    <span>{copied ? "تم النسخ" : "نسخ الكود"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleShareInvite}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-800"
-                  >
-                    <Share2 className="h-4 w-4" />
-                    <span>مشاركة الرابط</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyInvite}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-stone-800 ring-1 ring-stone-200 transition hover:bg-stone-50"
+                >
+                  {copied ? (
+                    <Check className="h-4 w-4 text-emerald-700" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                  <span>{copied ? "تم النسخ" : "نسخ الكود"}</span>
+                </button>
               </div>
             </div>
           )}
