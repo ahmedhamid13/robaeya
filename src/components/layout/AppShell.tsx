@@ -12,7 +12,7 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
 
-const HIDE_CHROME_ROUTES = ["/login"];
+const HIDE_CHROME_ROUTES = ["/login", "/reset-password"];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -21,6 +21,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const [unreadCount, setUnreadCount] = useState(0);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  // Ensure saved dark/light theme is applied on ALL routes (including /login & /reset-password)
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("robaeya_theme");
+      const prefersDark =
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const shouldBeDark = saved === "dark" || (!saved && prefersDark);
+      document.documentElement.classList.toggle("dark", shouldBeDark);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   // In local development, unregister any leftover production Service Worker
   // so stale cached JS bundles never cause hydration mismatches.
