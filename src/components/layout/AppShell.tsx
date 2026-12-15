@@ -21,6 +21,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const [unreadCount, setUnreadCount] = useState(0);
 
+  // In local development, unregister any leftover production Service Worker
+  // so stale cached JS bundles never cause hydration mismatches.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    if (!("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.getRegistrations().then((regs) => {
+      if (regs.length === 0) return;
+      void Promise.all(regs.map((r) => r.unregister())).then(() => {
+        if ("caches" in window) {
+          void caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
+        }
+      });
+    });
+  }, []);
+
   // Single shared unread notifications fetch per route change (avoids duplicate mobile/desktop requests)
   useEffect(() => {
     if (hideChrome) return;

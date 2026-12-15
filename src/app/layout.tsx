@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { Amiri, Cairo } from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
 import { getSiteUrl } from "@/lib/site-url";
@@ -93,18 +92,6 @@ export const viewport: Viewport = {
   themeColor: "#065f46",
 };
 
-const THEME_INIT_SCRIPT = `
-(function() {
-  try {
-    var saved = localStorage.getItem('robaeya_theme');
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (saved === 'dark' || (!saved && prefersDark)) {
-      document.documentElement.classList.add('dark');
-    }
-  } catch (e) {}
-})();
-`;
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -118,9 +105,6 @@ export default function RootLayout({
       className={`${cairo.variable} ${amiri.variable} antialiased`}
     >
       <body className="min-h-dvh bg-[#faf8f5] font-sans text-stone-900">
-        <Script id="robaeya-theme-init" strategy="beforeInteractive">
-          {THEME_INIT_SCRIPT}
-        </Script>
         <AppShell>{children}</AppShell>
       </body>
     </html>
