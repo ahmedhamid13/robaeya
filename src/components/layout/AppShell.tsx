@@ -88,7 +88,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 pb-24 md:pb-12">{children}</main>
+      <main className="flex-1">{children}</main>
+
+      <footer className="border-t border-stone-200/80 bg-[#faf8f5] px-4 pt-6 pb-24 text-center text-xs text-stone-500 md:py-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 sm:flex-row">
+          <p>© ٢٠٢٦ رُبَاعِيَّة — جميع الحقوق محفوظة</p>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/privacy"
+              className="font-semibold transition hover:text-emerald-800"
+            >
+              سياسة الخصوصية
+            </Link>
+          </div>
+        </div>
+      </footer>
 
       <BottomNav />
     </div>
