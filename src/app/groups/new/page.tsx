@@ -44,7 +44,7 @@ export default async function NewGroupPage() {
   const bookedDates = activeGroups.map((g) => g.event_date);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 md:py-8">
+    <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6 md:py-10">
       <div>
         <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">
           إنشاء مجموعة رباعية جديدة

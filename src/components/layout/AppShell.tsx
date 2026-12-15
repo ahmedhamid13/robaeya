@@ -8,6 +8,7 @@ import { BottomNav } from "./BottomNav";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
 
@@ -81,7 +82,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/">
           <RobaeyaLogo size="sm" />
         </Link>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
           <NotificationBell unreadCount={unreadCount} />
         </div>
       </header>

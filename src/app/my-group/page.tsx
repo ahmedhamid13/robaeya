@@ -44,7 +44,7 @@ export default async function MyGroupPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 md:py-8">
+    <div className="mx-auto max-w-4xl space-y-7 px-4 py-8 sm:px-6 md:py-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">

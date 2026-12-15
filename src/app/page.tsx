@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   Compass,
-  HeartHandshake,
   MoonStar,
   PlusCircle,
   Stethoscope,
@@ -105,26 +104,24 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       {/* Hero Section */}
-      <section className="mx-auto max-w-5xl px-4 pt-8 pb-10 sm:px-6 md:pt-14 md:pb-14">
+      <section className="mx-auto max-w-5xl px-4 pt-12 pb-16 sm:px-6 md:pt-20 md:pb-20">
         <div className="flex flex-col items-center text-center">
           <RobaeyaLogo size="lg" showText={false} />
 
-          <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-bold text-emerald-900">
-            <HeartHandshake className="h-3.5 w-3.5 text-amber-600" />
-            <span>مجموعات صغيرة حتى ٥ أفراد للتعاون على الخير</span>
-          </span>
-
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-emerald-950 sm:text-4xl md:text-5xl">
-            تطبيق <span className="font-serif text-emerald-800">رُبَاعِيَّة</span>
+          <h1 className="mt-6 text-4xl font-extrabold leading-relaxed tracking-tight text-emerald-950 sm:text-5xl">
+            <span className="font-serif text-emerald-900">رُبَاعِيَّة</span>
           </h1>
+          <p className="mt-3 max-w-md text-sm leading-7 text-stone-500 sm:text-base">
+            مجموعات صغيرة تجتمع لإحياء أربع خصال في يوم واحد
+          </p>
 
           {/* Hadith Card */}
-          <div className="relative mt-6 w-full max-w-3xl overflow-hidden rounded-3xl border border-emerald-900/15 bg-white/95 p-6 shadow-sm sm:p-8">
+          <div className="relative mt-10 w-full max-w-3xl overflow-hidden rounded-3xl border border-emerald-900/15 bg-white/95 px-6 py-8 shadow-sm sm:px-10 sm:py-10">
             <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-l from-emerald-800 via-amber-500 to-emerald-800" />
-            <p className="mb-2 text-xs font-bold tracking-wide text-amber-700">
+            <p className="mb-4 text-xs font-bold tracking-wide text-amber-700">
               قال رسول الله ﷺ:
             </p>
-            <blockquote className="font-serif text-lg leading-9 text-stone-800 sm:text-xl sm:leading-10">
+            <blockquote className="font-serif text-lg leading-10 text-stone-800 sm:text-xl sm:leading-[2.6rem]">
               «مَن أصبَحَ مِنكُمُ اليومَ صائِمًا؟ قال أبو بَكرٍ: أنا، قال: فمَن
               تَبِعَ مِنكُمُ اليومَ جِنازةً؟ قال أبو بَكرٍ: أنا، قال: فمَن
               أطعَمَ مِنكُمُ اليومَ مِسكينًا؟ قال أبو بَكرٍ: أنا، قال: فمَن
@@ -135,75 +132,75 @@ export default async function HomePage() {
               </span>
               .»
             </blockquote>
-            <p className="mt-3 text-xs font-medium text-stone-400">
+            <p className="mt-5 text-xs font-medium text-stone-400">
               رواه مسلم
             </p>
           </div>
 
           {/* Primary CTAs */}
-          <div className="mt-7 flex w-full max-w-md flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center">
+          <div className="mt-10 flex w-full max-w-md flex-col gap-3.5 sm:max-w-none sm:flex-row sm:justify-center">
             <Link
               href="/groups"
-              className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-7 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900"
             >
               <Compass className="h-5 w-5" />
               <span>ابحث عن أقرب مجموعة</span>
             </Link>
             <Link
               href={isLoggedIn ? "/groups/new" : "/login?next=/groups/new"}
-              className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-emerald-800/20 bg-white px-6 py-3 text-sm font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-50"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-emerald-800/20 bg-white px-7 py-3.5 text-sm font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-50"
             >
               <PlusCircle className="h-5 w-5 text-amber-600" />
-              <span>{isLoggedIn ? "إنشاء مجموعة رباعية" : "سجّل الدخول وابدأ"}</span>
+              <span>{isLoggedIn ? "إنشاء مجموعة جديدة" : "سجّل الدخول وابدأ"}</span>
             </Link>
           </div>
         </div>
       </section>
 
       {/* The 4 Deeds Grid */}
-      <section className="mx-auto max-w-5xl px-4 pb-12 sm:px-6">
-        <div className="mb-5 text-center sm:text-right">
-          <h2 className="text-xl font-extrabold text-emerald-950">
+      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 md:py-14">
+        <div className="mb-8 text-center sm:text-right">
+          <h2 className="text-xl font-extrabold text-emerald-950 sm:text-2xl">
             كيف تعمل مجموعة الرباعية؟
           </h2>
-          <p className="mt-1 text-sm text-stone-500">
+          <p className="mt-2 text-sm leading-7 text-stone-500">
             مجموعة واحدة في كل يوم (حتى ٣ مجموعات نشطة بأيام مختلفة)، بحد أقصى ٥ أفراد، مفتوحة للقريبين أو مقفولة بكود دعوة
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {FOUR_DEEDS.map(({ title, desc, icon: Icon, accent }) => (
             <div
               key={title}
-              className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs transition hover:border-emerald-200"
+              className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs transition hover:border-emerald-200"
             >
               <div
-                className={`mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl ${accent}`}
+                className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl ${accent}`}
               >
                 <Icon className="h-5 w-5" />
               </div>
               <h3 className="text-base font-bold text-stone-900">{title}</h3>
-              <p className="mt-1.5 text-xs leading-6 text-stone-600">{desc}</p>
+              <p className="mt-2 text-xs leading-6 text-stone-600">{desc}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* SEO & User-friendly FAQ Section */}
-      <section className="mx-auto max-w-5xl px-4 pb-12 sm:px-6">
-        <h2 className="mb-4 text-lg font-extrabold text-emerald-950">
-          أسئلة شائعة حول رباعية
+      <section className="mx-auto max-w-5xl px-4 pt-8 pb-16 sm:px-6 md:pt-10 md:pb-20">
+        <h2 className="mb-6 text-lg font-extrabold text-emerald-950 sm:text-xl">
+          أسئلة شائعة
         </h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {FAQ_ITEMS.map((item) => (
             <div
               key={item.q}
-              className="rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs"
+              className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs"
             >
               <h3 className="text-sm font-extrabold text-emerald-950">
                 {item.q}
               </h3>
-              <p className="mt-1.5 text-xs leading-6 text-stone-600">
+              <p className="mt-2 text-xs leading-6 text-stone-600">
                 {item.a}
               </p>
             </div>

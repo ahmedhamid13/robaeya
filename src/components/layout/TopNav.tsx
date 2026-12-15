@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Compass, PlusCircle, User, Users } from "lucide-react";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 const NAV_ITEMS = [
   { href: "/groups", label: "القريبة", icon: Compass },
@@ -19,7 +20,7 @@ export function TopNav({ unreadCount }: { unreadCount: number }) {
     <header className="sticky top-0 z-40 hidden border-b border-stone-200/80 bg-[#faf8f5]/90 backdrop-blur-md md:block">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <Link href="/" className="transition hover:opacity-90">
-          <RobaeyaLogo size="sm" subtitle="تعاون على البر والتقوى" />
+          <RobaeyaLogo size="sm" />
         </Link>
 
         <nav className="flex items-center gap-1">
@@ -46,7 +47,8 @@ export function TopNav({ unreadCount }: { unreadCount: number }) {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <ThemeToggle />
           <NotificationBell unreadCount={unreadCount} />
           <Link
             href="/groups/new"

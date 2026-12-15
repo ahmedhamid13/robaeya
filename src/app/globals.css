@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --font-sans: var(--font-cairo), "Cairo", system-ui, -apple-system, sans-serif;
   --font-serif: var(--font-amiri), "Amiri", Georgia, serif;
@@ -12,6 +14,12 @@
   --brand-gold: #d97706;
 }
 
+html.dark {
+  --background: #0c1411;
+  --foreground: #f3f1eb;
+  color-scheme: dark;
+}
+
 html {
   scroll-behavior: smooth;
   -webkit-tap-highlight-color: transparent;
@@ -21,6 +29,7 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   overflow-x: hidden;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 /* Safe area utility for notched mobile devices */
@@ -28,11 +37,158 @@ body {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-/* Subtle Islamic geometric dot/lattice backdrop for hero sections */
+/* Subtle Islamic geometric dot backdrop */
 .bg-islamic-pattern {
   background-image: radial-gradient(
     rgba(6, 95, 70, 0.08) 1px,
     transparent 1px
   );
   background-size: 20px 20px;
+}
+
+html.dark .bg-islamic-pattern {
+  background-image: radial-gradient(
+    rgba(52, 211, 153, 0.09) 1px,
+    transparent 1px
+  );
+}
+
+/* Cohesive emerald-charcoal Dark Mode surface & typography overrides */
+html.dark .bg-\[\#faf8f5\],
+html.dark .bg-\[\#faf8f5\]\/90,
+html.dark .bg-\[\#faf8f5\]\/95 {
+  background-color: rgba(12, 20, 17, 0.94);
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: #13201b;
+}
+
+html.dark .bg-stone-50,
+html.dark .bg-stone-50\/80,
+html.dark .bg-stone-50\/70,
+html.dark .bg-stone-50\/60,
+html.dark .bg-stone-50\/50,
+html.dark .bg-stone-100,
+html.dark .bg-stone-100\/80 {
+  background-color: #1a2a24;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/90,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/70 {
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+html.dark .bg-emerald-100,
+html.dark .bg-emerald-100\/80 {
+  background-color: rgba(16, 185, 129, 0.18);
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/80,
+html.dark .bg-amber-50\/70 {
+  background-color: rgba(245, 158, 11, 0.13);
+}
+
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.2);
+}
+
+html.dark .bg-red-50,
+html.dark .bg-red-50\/70 {
+  background-color: rgba(239, 68, 68, 0.14);
+}
+
+html.dark .border-stone-100,
+html.dark .border-stone-200,
+html.dark .border-stone-200\/90,
+html.dark .border-stone-200\/80,
+html.dark .border-stone-300 {
+  border-color: #243830;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/80,
+html.dark .border-emerald-300,
+html.dark .border-emerald-900\/15 {
+  border-color: rgba(52, 211, 153, 0.25);
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+html.dark .border-red-200 {
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
+html.dark .text-emerald-950,
+html.dark .text-stone-900 {
+  color: #f3f1eb;
+}
+
+html.dark .text-emerald-900,
+html.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+
+html.dark .text-stone-800,
+html.dark .text-stone-700 {
+  color: #d6dcd8;
+}
+
+html.dark .text-stone-600,
+html.dark .text-stone-500 {
+  color: #9fb0a7;
+}
+
+html.dark .text-stone-400 {
+  color: #778b81;
+}
+
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #fcd34d;
+}
+
+html.dark .text-red-700,
+html.dark .text-red-600 {
+  color: #fca5a5;
+}
+
+html.dark .ring-stone-200,
+html.dark .ring-stone-200\/80,
+html.dark .ring-stone-200\/70 {
+  --tw-ring-color: #243830;
+}
+
+html.dark .ring-emerald-200\/70 {
+  --tw-ring-color: rgba(52, 211, 153, 0.25);
+}
+
+/* Keep solid button text crisp white in dark mode */
+html.dark .bg-emerald-800,
+html.dark .bg-emerald-900,
+html.dark .bg-amber-600,
+html.dark .bg-red-600 {
+  color: #ffffff;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #16251f;
+  color: #f3f1eb;
+  border-color: #2a4037;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #73887e;
 }
