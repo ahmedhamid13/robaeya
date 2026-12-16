@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { getUpcomingFastingDays } from "@/lib/fasting-days";
 import { createClient } from "@/lib/supabase/client";
 import type {
   GroupVisibility,
@@ -49,19 +50,30 @@ const MosquePickerMap = dynamic(
 export function CreateGroupForm({
   userCountryCode = "EG",
   bookedDates = [],
+  initialDate,
 }: {
   userCountryCode?: string;
   bookedDates?: string[];
+  initialDate?: string;
 }) {
   const router = useRouter();
   const todayISO = getCairoTodayISO();
+  const bookedSet = useMemo(() => new Set(bookedDates), [bookedDates]);
+  const upcomingFastingDays = useMemo(() => getUpcomingFastingDays(5), []);
 
-  // Default to today if not booked, otherwise next available day
+  // Default to valid initialDate, otherwise today if not booked, otherwise next available day
   const getInitialDate = () => {
-    const booked = new Set(bookedDates);
+    if (
+      initialDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(initialDate) &&
+      initialDate >= todayISO &&
+      !bookedSet.has(initialDate)
+    ) {
+      return initialDate;
+    }
     for (let offset = 0; offset < 14; offset++) {
       const iso = getCairoDateOffsetISO(offset);
-      if (!booked.has(iso)) return iso;
+      if (!bookedSet.has(iso)) return iso;
     }
     return todayISO;
   };
@@ -281,6 +293,55 @@ export function CreateGroupForm({
             <Calendar className="h-4 w-4 text-emerald-700" />
             <span>يوم الرباعية</span>
           </label>
+
+          {upcomingFastingDays.length > 0 && (
+            <div className="mb-2.5">
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-stone-600">
+                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                <span>أيام الصيام المستحبة القادمة</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {upcomingFastingDays.map((day) => {
+                  const isSelected = eventDate === day.isoDate;
+                  const isBooked = bookedSet.has(day.isoDate);
+                  const isWhiteDay =
+                    day.kind === "white-day" || day.kind === "both";
+                  return (
+                    <button
+                      key={day.isoDate}
+                      type="button"
+                      disabled={isBooked}
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setEventDate(day.isoDate);
+                        setError(null);
+                      }}
+                      className={`flex min-h-[44px] flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-right transition ${
+                        isBooked
+                          ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 opacity-60"
+                          : isSelected
+                            ? "border-emerald-700 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-700/20"
+                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold leading-4">
+                        <span>{day.label}</span>
+                        {isWhiteDay && (
+                          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                            أيام بيض
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-0.5 text-[11px] font-medium text-stone-500">
+                        {isBooked ? "محجوز لديك" : day.sublabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <input
             id="eventDate"
             type="date"

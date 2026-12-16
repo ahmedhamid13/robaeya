@@ -35,6 +35,7 @@ import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { createClient } from "@/lib/supabase/client";
 import { GroupComments } from "@/components/groups/GroupComments";
 import { MemberRatingsCard } from "@/components/groups/MemberRatingsCard";
+import { StatusCardButton } from "@/components/groups/StatusCardButton";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 
 const MosqueLocationMap = dynamic(
@@ -831,21 +832,30 @@ export function GroupDetailClient({
 
           {/* Completed Celebration Banner */}
           {group.status === "completed" && (
-            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
-                <CheckCircle2 className="h-5 w-5" />
+            <div className="mt-5 flex flex-col gap-3.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-extrabold">
+                    {isSolo
+                      ? "تقبّل الله منك! تم إتمام رباعيتك الفردية وإغلاقها"
+                      : "تقبّل الله منكم! تم إتمام هذه الرباعية وإغلاق المجموعة"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-amber-800">
+                    {isSolo
+                      ? "نسأل الله أن يتقبّل منك صالح الأعمال، ويمكنك الآن التخطيط لرباعية أخرى في يوم جديد."
+                      : "تمت إضافة +1 لرصيد الرباعيات المكتملة لكل أعضاء المجموعة كعلامة موثوقية."}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-extrabold">
-                  {isSolo
-                    ? "تقبّل الله منك! تم إتمام رباعيتك الفردية وإغلاقها"
-                    : "تقبّل الله منكم! تم إتمام هذه الرباعية وإغلاق المجموعة"}
-                </p>
-                <p className="mt-0.5 text-xs text-amber-800">
-                  {isSolo
-                    ? "نسأل الله أن يتقبّل منك صالح الأعمال، ويمكنك الآن التخطيط لرباعية أخرى في يوم جديد."
-                    : "تمت إضافة +1 لرصيد الرباعيات المكتملة لكل أعضاء المجموعة كعلامة موثوقية."}
-                </p>
+
+              <div className="flex flex-wrap items-center justify-end border-t border-amber-200/70 pt-3">
+                <StatusCardButton
+                  isSolo={isSolo}
+                  eventDateLabel={formatArabicDate(group.event_date)}
+                />
               </div>
             </div>
           )}

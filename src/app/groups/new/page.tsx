@@ -14,13 +14,37 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function NewGroupPage() {
+function parseValidDateParam(raw?: string): string | undefined {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
+  const [y, m, d] = raw.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    return undefined;
+  }
+  return raw;
+}
+
+export default async function NewGroupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string }>;
+}) {
+  const resolvedParams = await searchParams;
+  const initialDate = parseValidDateParam(resolvedParams?.date);
+  const nextPath = initialDate
+    ? `/groups/new?date=${initialDate}`
+    : "/groups/new";
+
   let activeGroups: ActiveGroupSummary[] = [];
   let userCountryCode = "EG";
 
   if (IS_LOCAL_MODE) {
     const localUser = await getLocalSessionUser();
-    if (!localUser) redirect("/login?next=/groups/new");
+    if (!localUser) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
     activeGroups = localGetActiveGroups(localUser.id);
     userCountryCode = localUser.country_code || "EG";
   } else {
@@ -28,7 +52,7 @@ export default async function NewGroupPage() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) redirect("/login?next=/groups/new");
+    if (!user) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
     const [{ data: activeData }, { data: profile }] = await Promise.all([
       supabase.rpc("get_my_active_groups"),
       supabase
@@ -74,6 +98,7 @@ export default async function NewGroupPage() {
         <CreateGroupForm
           userCountryCode={userCountryCode}
           bookedDates={bookedDates}
+          initialDate={initialDate}
         />
       )}
     </div>

@@ -1,17 +1,39 @@
 import Link from "next/link";
 import {
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
   Compass,
+  MapPin,
   MoonStar,
   PlusCircle,
+  Sparkles,
   Stethoscope,
   Users,
   UtensilsCrossed,
 } from "lucide-react";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
+import { getHomepageCommunityData } from "@/lib/community-stats";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { getUpcomingFastingDays } from "@/lib/fasting-days";
+import { formatArabicShortDate, formatPrayerTime } from "@/lib/format";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
+
+function formatOpenGroupsCount(count: number): string {
+  if (count === 1) return "مجموعة مفتوحة الآن";
+  if (count === 2) return "مجموعتان مفتوحتان الآن";
+  if (count >= 3 && count <= 10) return `${count} مجموعات مفتوحة الآن`;
+  return `${count} مجموعة مفتوحة الآن`;
+}
+
+function formatCompletedGroupsCount(count: number): string {
+  if (count === 1) return "رباعية مكتملة";
+  if (count === 2) return "رباعيتان مكتملتان";
+  if (count >= 3 && count <= 10) return `${count} رباعيات مكتملة`;
+  return `${count} رباعية مكتملة`;
+}
 
 const FAQ_ITEMS = [
   {
@@ -57,6 +79,8 @@ const FOUR_DEEDS = [
 
 export default async function HomePage() {
   let isLoggedIn = false;
+  const communityPromise = getHomepageCommunityData();
+
   if (IS_LOCAL_MODE) {
     isLoggedIn = Boolean(await getLocalSessionUser());
   } else {
@@ -66,6 +90,11 @@ export default async function HomePage() {
     } = await supabase.auth.getUser();
     isLoggedIn = Boolean(user);
   }
+
+  const { activeOpenGroupsCount, completedGroupsCount, upcomingGroups } =
+    await communityPromise;
+  const fastingDays = getUpcomingFastingDays(4);
+  const showImpactBar = activeOpenGroupsCount > 0 || completedGroupsCount > 0;
 
   const siteUrl = getSiteUrl();
   const jsonLd = {
@@ -154,8 +183,163 @@ export default async function HomePage() {
               <span>{isLoggedIn ? "إنشاء مجموعة جديدة" : "سجّل الدخول وابدأ"}</span>
             </Link>
           </div>
+
+          {/* Subtle Community Impact Pill Row */}
+          {showImpactBar && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              {activeOpenGroupsCount > 0 && (
+                <Link
+                  href="/groups"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 sm:text-sm"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full bg-emerald-600"
+                    aria-hidden="true"
+                  />
+                  <span>{formatOpenGroupsCount(activeOpenGroupsCount)}</span>
+                </Link>
+              )}
+              {completedGroupsCount > 0 && (
+                <div className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-amber-200/80 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 sm:text-sm">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-700" />
+                  <span>{formatCompletedGroupsCount(completedGroupsCount)}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
+
+      {/* Upcoming Recommended Fasting Days Strip */}
+      {fastingDays.length > 0 && (
+        <section className="mx-auto max-w-5xl px-4 py-6 sm:px-6 md:py-8">
+          <div className="mb-5 flex flex-col gap-1 text-center sm:text-right">
+            <h2 className="inline-flex items-center justify-center gap-2 text-lg font-extrabold text-emerald-950 sm:justify-start sm:text-xl">
+              <Sparkles className="h-5 w-5 shrink-0 text-amber-700" />
+              <span>أقرب أيام الصيام المستحبة</span>
+            </h2>
+            <p className="text-xs leading-6 text-stone-500 sm:text-sm">
+              اختر يوماً مباركاً من الإثنين والخميس والأيام البيض وابدأ التخطيط لرباعيتك بضغطة واحدة
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {fastingDays.map((day) => {
+              const targetPath = `/groups/new?date=${day.isoDate}`;
+              const href = isLoggedIn
+                ? targetPath
+                : `/login?next=${encodeURIComponent(targetPath)}`;
+              const isWhiteDay =
+                day.kind === "white-day" || day.kind === "both";
+
+              return (
+                <Link
+                  key={day.isoDate}
+                  href={href}
+                  className={`group flex min-h-[64px] items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3.5 shadow-xs transition hover:bg-emerald-50/60 ${
+                    isWhiteDay
+                      ? "border-amber-200/80 hover:border-amber-300"
+                      : "border-stone-200/80 hover:border-emerald-200"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        isWhiteDay
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      <CalendarDays className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 text-right">
+                      <p className="truncate text-sm font-bold text-emerald-950">
+                        {day.label}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-stone-500">
+                        {day.sublabel}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronLeft className="h-4 w-4 shrink-0 text-stone-400 transition group-hover:text-emerald-800" />
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Upcoming Open Public Groups Preview */}
+      {upcomingGroups.length > 0 && (
+        <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 md:py-10">
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="text-center sm:text-right">
+              <h2 className="text-xl font-extrabold text-emerald-950 sm:text-2xl">
+                مجموعات مفتوحة قادمة الآن
+              </h2>
+              <p className="mt-1 text-xs leading-6 text-stone-500 sm:text-sm">
+                انضم إلى أقرب مجموعة عامة متاحة وشارك في إتمام الخصال الأربع
+              </p>
+            </div>
+            <Link
+              href="/groups"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 self-center rounded-xl border border-emerald-200/80 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 sm:self-auto sm:text-sm"
+            >
+              <span>عرض كل المجموعات القريبة</span>
+              <ChevronLeft className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {upcomingGroups.map((group) => (
+              <Link
+                key={group.id}
+                href={`/groups/${group.id}`}
+                className="group flex min-h-[44px] flex-col justify-between rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs transition hover:border-emerald-200 hover:bg-stone-50"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-bold ${
+                        group.prayer_time === "dhuhr"
+                          ? "border-emerald-200/80 bg-emerald-50 text-emerald-800"
+                          : "border-amber-200/80 bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {formatPrayerTime(group.prayer_time)}
+                    </span>
+                    <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700">
+                      {formatArabicShortDate(group.event_date)}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-3.5 line-clamp-1 text-base font-extrabold text-emerald-950">
+                    {group.mosque_name}
+                  </h3>
+
+                  {group.mosque_address && (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-5 text-stone-500">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400" />
+                      <span className="line-clamp-2">{group.mosque_address}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-stone-600">
+                    <Users className="h-3.5 w-3.5 text-emerald-700" />
+                    <span>حتى {group.max_members} أفراد</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-emerald-800 group-hover:text-emerald-950">
+                    <span>عرض المجموعة</span>
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* The 4 Deeds Grid */}
       <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 md:py-14">
