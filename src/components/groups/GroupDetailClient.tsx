@@ -18,8 +18,10 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Map,
   MapPin,
   MessageCircle,
+  Navigation,
   Pencil,
   Phone,
   Share2,
@@ -807,40 +809,53 @@ export function GroupDetailClient({
               lat={group.mosque_lat}
               lng={group.mosque_lng}
               googleMapsUrl={googleMapsUrl}
+              onClose={() => setShowInteractiveMap(false)}
             />
           ) : (
-            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-stone-200/90 bg-stone-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
-                  <MapPin aria-hidden="true" className="h-5 w-5" />
+            <div className="relative mt-4 overflow-hidden rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
+              {/* Lightweight pure-CSS subtle map-grid motif (zero images / zero RAM) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 opacity-[0.35]"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(to right, rgba(16, 185, 129, 0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(16, 185, 129, 0.14) 1px, transparent 1px)",
+                  backgroundSize: "24px 24px",
+                }}
+              />
+              <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-800 shadow-xs">
+                    <MapPin aria-hidden="true" className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-extrabold text-emerald-950">
+                      {group.mosque_name}
+                    </p>
+                    <p className="truncate text-xs text-stone-600">
+                      {group.mosque_address || "اضغط لعرض موقع المسجد على الخريطة"}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold text-emerald-950">
-                    موقع المسجد على الخريطة
-                  </p>
-                  <p className="truncate text-xs text-stone-600">
-                    {group.mosque_address || group.mosque_name}
-                  </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowInteractiveMap(true)}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/70 sm:flex-initial"
+                  >
+                    <Map aria-hidden="true" className="h-4 w-4 text-emerald-700" />
+                    <span>عرض الخريطة</span>
+                  </button>
+                  <a
+                    href={googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-900 sm:flex-initial"
+                  >
+                    <Navigation aria-hidden="true" className="h-4 w-4" />
+                    <span>الاتجاهات في جوجل ماب</span>
+                  </a>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowInteractiveMap(true)}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 transition hover:border-emerald-300 hover:bg-emerald-50/60 sm:flex-initial"
-                >
-                  <MapPin aria-hidden="true" className="h-4 w-4 text-emerald-700" />
-                  <span>عرض الخريطة</span>
-                </button>
-                <a
-                  href={googleMapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-900 sm:flex-initial"
-                >
-                  <Globe aria-hidden="true" className="h-4 w-4" />
-                  <span>الاتجاهات في جوجل ماب</span>
-                </a>
               </div>
             </div>
           )}

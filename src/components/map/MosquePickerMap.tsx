@@ -47,7 +47,6 @@ export function MosquePickerMap({
     >
   >(new Map());
   const fetchAbortRef = useRef<AbortController | null>(null);
-  const lastFetchedRadiusRef = useRef<number>(100);
   const radiusKmRef = useRef<number>(100);
   const mountedRef = useRef<boolean>(true);
   const hadQueryRef = useRef<boolean>(false);
@@ -67,7 +66,6 @@ export function MosquePickerMap({
       fetchAbortRef.current?.abort();
       const controller = new AbortController();
       fetchAbortRef.current = controller;
-      lastFetchedRadiusRef.current = customRadiusKm;
       setRefCoords({ lat, lng });
 
       setLoading(true);
@@ -423,15 +421,15 @@ export function MosquePickerMap({
 
   return (
     <div className="space-y-3">
-      {/* Search & Locate controls */}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
+      {/* Search bar + 1-tap radius presets */}
+      <div className="space-y-2">
+        <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
-            placeholder="ابحث باسم المسجد في بلدك..."
+            placeholder={`ابحث باسم المسجد في ${country.nameAr}...`}
             className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white py-2 pr-10 pl-9 text-sm text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
           />
           {filterText && (
@@ -445,131 +443,79 @@ export function MosquePickerMap({
             </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={handleLocateMe}
-          disabled={locating}
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
-        >
-          {locating ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Crosshair className="h-4 w-4" />
-          )}
-          <span>موقعي</span>
-        </button>
-      </div>
 
-      {/* Radius slider (5 to 300 km) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-stone-50/70 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-stone-700">
-            نطاق البحث: <span className="text-emerald-800">{radiusKm} كم</span>
-          </span>
-          <input
-            type="range"
-            min={5}
-            max={300}
-            step={5}
-            value={radiusKm}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              setRadiusKm(next);
-            }}
-            onPointerUp={() => {
-              if (radiusKm === lastFetchedRadiusRef.current) return;
-              const c = mapRef.current?.getCenter();
-              void fetchMosquesAt(
-                c?.lat ?? defaultCenter.lat,
-                c?.lng ?? defaultCenter.lng,
-                filterText,
-                radiusKm
-              );
-            }}
-            onKeyUp={() => {
-              if (radiusKm === lastFetchedRadiusRef.current) return;
-              const c = mapRef.current?.getCenter();
-              void fetchMosquesAt(
-                c?.lat ?? defaultCenter.lat,
-                c?.lng ?? defaultCenter.lng,
-                filterText,
-                radiusKm
-              );
-            }}
-            aria-label="نطاق البحث عن المساجد بالكيلومتر"
-            className="h-1.5 w-28 cursor-pointer accent-emerald-800 sm:w-36"
-          />
-        </div>
-        <div className="flex items-center gap-1">
-          {[25, 100, 200, 300].map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => {
-                setRadiusKm(preset);
-                const c = mapRef.current?.getCenter();
-                void fetchMosquesAt(
-                  c?.lat ?? defaultCenter.lat,
-                  c?.lng ?? defaultCenter.lng,
-                  filterText,
-                  preset
-                );
-              }}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                radiusKm === preset
-                  ? "bg-emerald-800 text-white"
-                  : "bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-100"
-              }`}
-            >
-              {preset} كم
-            </button>
-          ))}
+        {/* Clean 1-tap radius selector */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-stone-50/80 px-3 py-2">
+          <span className="text-xs font-bold text-stone-600">نطاق البحث:</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[25, 100, 200, 300].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  if (radiusKm === preset) return;
+                  setRadiusKm(preset);
+                  const c = mapRef.current?.getCenter();
+                  void fetchMosquesAt(
+                    c?.lat ?? defaultCenter.lat,
+                    c?.lng ?? defaultCenter.lng,
+                    filterText,
+                    preset
+                  );
+                }}
+                aria-pressed={radiusKm === preset}
+                className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  radiusKm === preset
+                    ? "bg-emerald-800 text-white shadow-xs"
+                    : "bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-100"
+                }`}
+              >
+                {preset} كم
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Map canvas */}
       <div className="relative overflow-hidden rounded-2xl border border-stone-200 bg-stone-100 shadow-xs">
-        <div ref={mapContainerRef} className="h-[320px] w-full sm:h-[360px]" />
+        <div ref={mapContainerRef} className="h-[310px] w-full sm:h-[360px]" />
 
-        {/* Search this area floating pill */}
+        {/* Search this area floating pill (top-center, never overlaps corners) */}
         {centerMoved && !loading && (
           <button
             type="button"
             onClick={handleSearchCurrentArea}
-            className="absolute top-3 right-1/2 z-10 inline-flex translate-x-1/2 items-center gap-1.5 rounded-full bg-emerald-800 px-4 py-2 text-xs font-bold text-white shadow-lg transition hover:bg-emerald-900"
+            className="absolute top-3 right-1/2 z-10 inline-flex min-h-[38px] translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-800 px-4 py-1.5 text-xs font-bold text-white shadow-lg transition hover:bg-emerald-900"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            <span>ابحث عن مساجد في هذه المنطقة</span>
+            <span>ابحث في هذه المنطقة</span>
           </button>
         )}
 
         {/* Loading indicator */}
         {loading && (
-          <div className="absolute top-3 right-1/2 z-10 inline-flex translate-x-1/2 items-center gap-2 rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-emerald-900 shadow-md">
+          <div className="absolute top-3 right-1/2 z-10 inline-flex translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-emerald-900 shadow-md">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
             <span>جاري جلب المساجد...</span>
           </div>
         )}
 
-        {/* Floating Locate-Me button inside map corner (Google Maps feel) */}
+        {/* Floating Locate-Me pill inside map corner (single clear GPS control) */}
         <button
           type="button"
           onClick={handleLocateMe}
           disabled={locating}
-          title="الانتقال لموقعي الحالي"
-          className="absolute bottom-3 left-3 z-10 flex h-10 w-10 items-center justify-center rounded-xl bg-white/95 text-emerald-800 shadow-md ring-1 ring-stone-200/80 transition hover:bg-emerald-50 disabled:opacity-60"
+          aria-label="الانتقال لموقعي الحالي"
+          className="absolute bottom-3 left-3 z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-emerald-900 shadow-md ring-1 ring-stone-200/80 transition hover:bg-emerald-50 disabled:opacity-60"
         >
           {locating ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
           ) : (
-            <Crosshair className="h-4 w-4" />
+            <Crosshair className="h-4 w-4 text-emerald-700" />
           )}
+          <span>موقعي</span>
         </button>
-
-        {/* Mosque-only helper badge (top-right so it never overlaps bottom-right OSM attribution) */}
-        <div className="pointer-events-none absolute top-3 right-3 z-10 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-stone-700 shadow-xs">
-          مساجد {country.nameAr} فقط ({filteredMosques.length} مسجد)
-        </div>
       </div>
 
       {error && (
@@ -598,13 +544,22 @@ export function MosquePickerMap({
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-3.5 text-center text-xs text-stone-500">
-          اختر مسجداً من الخريطة أو من القائمة أدناه (الاختيار مقتصر على المساجد فقط)
+          اختر مسجداً بالضغط على علامته في الخريطة أو من القائمة أدناه
         </div>
       )}
 
       {/* Scrollable quick-select list of mosques in view (great for mobile) */}
       {filteredMosques.length > 0 && (
-        <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-2xl border border-stone-200 bg-white p-2">
+        <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+          <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/80 px-3 py-2 text-[11px] font-bold text-stone-600">
+            <span>
+              مساجد {country.nameAr} ({filteredMosques.length})
+            </span>
+            {filteredMosques.length > 50 && (
+              <span className="text-stone-400">أقرب ٥٠ على الخريطة</span>
+            )}
+          </div>
+          <div className="max-h-44 space-y-1.5 overflow-y-auto p-2">
           {filteredMosques.slice(0, 60).map((mosque) => {
             const active = selectedMosque?.osmId === mosque.osmId;
             return (
@@ -674,6 +629,7 @@ export function MosquePickerMap({
               </button>
             );
           })}
+          </div>
         </div>
       )}
     </div>

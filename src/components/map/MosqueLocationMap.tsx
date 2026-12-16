@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { ExternalLink, MapPin } from "lucide-react";
+import { Loader2, MapPin, Navigation, X } from "lucide-react";
 
 interface MosqueLocationMapProps {
   mosqueName: string;
   lat: number;
   lng: number;
   googleMapsUrl: string;
+  onClose?: () => void;
 }
 
 /**
@@ -21,11 +22,13 @@ export function MosqueLocationMap({
   lat,
   lng,
   googleMapsUrl,
+  onClose,
 }: MosqueLocationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -56,6 +59,10 @@ export function MosqueLocationMap({
         new maplibregl.NavigationControl({ showCompass: false }),
         "top-left"
       );
+
+      map.once("load", () => {
+        if (!cancelled) setMapReady(true);
+      });
 
       map.on("error", () => {
         if (!cancelled && !map.isStyleLoaded()) {
@@ -93,46 +100,96 @@ export function MosqueLocationMap({
     mapRef.current.jumpTo({ center: [lng, lat] });
   }, [lat, lng]);
 
+  const handleRecenter = () => {
+    mapRef.current?.easeTo({
+      center: [lng, lat],
+      zoom: 15.2,
+      duration: 300,
+      essential: true,
+    });
+  };
+
   if (mapFailed) {
     return (
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4">
-        <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
-          <MapPin className="h-4 w-4 text-emerald-700" />
-          <span>{mosqueName}</span>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4">
+        <div className="flex min-w-0 items-center gap-2 text-xs font-bold text-stone-700">
+          <MapPin className="h-4 w-4 shrink-0 text-emerald-700" />
+          <span className="truncate">{mosqueName}</span>
         </div>
-        <a
-          href={googleMapsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white"
-        >
-          <ExternalLink className="h-3.5 w-3.5" />
-          <span>فتح في جوجل ماب</span>
-        </a>
+        <div className="flex items-center gap-2">
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>إخفاء</span>
+            </button>
+          )}
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white"
+          >
+            <Navigation className="h-3.5 w-3.5" />
+            <span>الاتجاهات في جوجل ماب</span>
+          </a>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="relative mt-4 overflow-hidden rounded-2xl border border-stone-200/90 bg-stone-100">
-      <div ref={containerRef} className="h-[200px] w-full sm:h-[220px]" />
-
-      {/* Mosque name pill */}
-      <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex max-w-[70%] items-center gap-1.5 rounded-xl bg-white/95 px-2.5 py-1.5 text-xs font-extrabold text-emerald-950 shadow-sm">
-        <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-        <span className="truncate">{mosqueName}</span>
+    <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs">
+      {/* Compact Map Header Bar */}
+      <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/90 px-3.5 py-2">
+        <button
+          type="button"
+          onClick={handleRecenter}
+          title="إعادة التمركز على المسجد"
+          className="flex min-w-0 items-center gap-1.5 text-right text-xs font-extrabold text-emerald-950 transition hover:text-emerald-700"
+        >
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+          <span className="truncate">{mosqueName}</span>
+        </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إخفاء الخريطة"
+            className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span>إخفاء</span>
+          </button>
+        )}
       </div>
 
-      {/* Floating Directions Button */}
-      <a
-        href={googleMapsUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="absolute bottom-2.5 left-2.5 z-10 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-emerald-900"
-      >
-        <ExternalLink className="h-3.5 w-3.5" />
-        <span>الاتجاهات في جوجل ماب</span>
-      </a>
+      {/* Interactive Map Canvas */}
+      <div className="relative bg-stone-100">
+        <div ref={containerRef} className="h-[210px] w-full sm:h-[240px]" />
+
+        {/* Loading skeleton while MapLibre style & tiles load */}
+        {!mapReady && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-stone-100/90 text-xs font-bold text-emerald-900">
+            <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
+            <span>جاري تحميل الخريطة...</span>
+          </div>
+        )}
+
+        {/* Floating Directions Button */}
+        <a
+          href={googleMapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute bottom-2.5 left-2.5 z-10 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-emerald-900"
+        >
+          <Navigation className="h-3.5 w-3.5" />
+          <span>الاتجاهات في جوجل ماب</span>
+        </a>
+      </div>
     </div>
   );
 }
