@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/groups" },
 };
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { isGroupOpenForJoining } from "@/lib/format";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetActiveGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +23,9 @@ export default async function GroupsPage() {
   if (IS_LOCAL_MODE) {
     const localUser = await getLocalSessionUser();
     isAuthenticated = Boolean(localUser);
-    activeGroupCount = localGetActiveGroups(localUser?.id ?? null).length;
+    activeGroupCount = localGetActiveGroups(localUser?.id ?? null).filter((g) =>
+      isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+    ).length;
   } else {
     const supabase = await createClient();
     const {
@@ -31,7 +34,9 @@ export default async function GroupsPage() {
     isAuthenticated = Boolean(user);
     if (user) {
       const { data } = await supabase.rpc("get_my_active_groups");
-      activeGroupCount = ((data as ActiveGroupSummary[] | null) ?? []).length;
+      activeGroupCount = ((data as ActiveGroupSummary[] | null) ?? []).filter(
+        (g) => isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+      ).length;
     }
   }
 

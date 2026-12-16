@@ -97,14 +97,22 @@ export default async function MyGroupPage() {
   const upcomingCount = activeGroups.filter(
     (g) => getGroupLifecycleInfo(g.event_date, g.prayer_time, "active").phase === "upcoming"
   ).length;
+  const awaitingClosureCount = activeGroups.length - upcomingCount;
 
   return (
     <div className="mx-auto max-w-4xl space-y-7 px-4 py-8 sm:px-6 md:py-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-            رباعياتي النشطة ({upcomingCount} / 3)
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">
+              رباعياتي النشطة ({upcomingCount} / 3)
+            </h1>
+            {awaitingClosureCount > 0 && (
+              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                +{awaitingClosureCount} بانتظار الإغلاق
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-stone-500">
             يمكنك تسجيل رباعية واحدة في كل يوم (فردية أو ضمن مجموعة)، بحد أقصى ٣ رباعيات نشطة في أيام مختلفة
           </p>

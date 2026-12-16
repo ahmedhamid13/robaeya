@@ -513,13 +513,13 @@ export function MosquePickerMap({
           </div>
         )}
 
-        {/* Floating Locate-Me pill inside map corner (clears bottom attribution bar on 360px/390px mobile) */}
+        {/* Floating Locate-Me pill inside map corner (clears 2-line attribution bar on 360px/390px mobile) */}
         <button
           type="button"
           onClick={handleLocateMe}
           disabled={locating}
           aria-label="الانتقال لموقعي الحالي"
-          className="absolute bottom-11 left-3 z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-emerald-900 shadow-md ring-1 ring-stone-200/80 transition hover:bg-emerald-50 disabled:opacity-60"
+          className="absolute bottom-16 left-3 z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-emerald-900 shadow-md ring-1 ring-stone-200/80 transition hover:bg-emerald-50 disabled:opacity-60 sm:bottom-11"
         >
           {locating ? (
             <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
