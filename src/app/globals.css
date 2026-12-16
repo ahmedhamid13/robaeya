@@ -98,7 +98,10 @@ html.dark .bg-islamic-pattern {
     background-color: #1a2a24;
   }
 
-  html.dark .bg-stone-200 {
+  html.dark .bg-stone-200,
+  html.dark .bg-stone-200\/90,
+  html.dark .bg-stone-200\/80,
+  html.dark .bg-stone-200\/70 {
     background-color: #243830;
   }
 
@@ -111,7 +114,8 @@ html.dark .bg-islamic-pattern {
   }
 
   html.dark .bg-emerald-100,
-  html.dark .bg-emerald-100\/80 {
+  html.dark .bg-emerald-100\/80,
+  html.dark .bg-emerald-800\/10 {
     background-color: rgba(16, 185, 129, 0.18);
   }
 
@@ -122,7 +126,8 @@ html.dark .bg-islamic-pattern {
     background-color: rgba(245, 158, 11, 0.13);
   }
 
-  html.dark .bg-amber-100 {
+  html.dark .bg-amber-100,
+  html.dark .bg-amber-100\/80 {
     background-color: rgba(245, 158, 11, 0.2);
   }
 
@@ -278,7 +283,8 @@ html.dark .bg-islamic-pattern {
 
   html.dark input,
   html.dark textarea,
-  html.dark select {
+  html.dark select,
+  html.dark .focus\:bg-white:focus {
     background-color: #16251f;
     color: #f3f1eb;
     border-color: #2a4037;

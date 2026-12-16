@@ -30,9 +30,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const pathname = request.nextUrl.pathname;
   if (
-    request.nextUrl.pathname.endsWith("/opengraph-image") ||
-    request.nextUrl.pathname === "/llms.txt"
+    pathname.endsWith("/opengraph-image") ||
+    pathname === "/llms.txt" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/api/cron/cleanup" ||
+    pathname === "/api/mosques"
   ) {
     return NextResponse.next();
   }

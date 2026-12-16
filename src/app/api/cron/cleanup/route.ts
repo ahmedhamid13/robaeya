@@ -14,8 +14,12 @@ function isAuthorized(request: Request): boolean {
 }
 
 async function runCleanup(request: Request) {
+  const noStoreHeaders = { "Cache-Control": "no-store" };
   if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: noStoreHeaders }
+    );
   }
 
   try {
@@ -23,14 +27,22 @@ async function runCleanup(request: Request) {
     const { data, error } = await admin.rpc("cleanup_expired_groups");
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      console.error("[cron/cleanup] RPC error:", error.message);
+      return NextResponse.json(
+        { error: "Cleanup failed" },
+        { status: 500, headers: noStoreHeaders }
+      );
     }
 
-    return NextResponse.json({ deletedGroups: data ?? 0 });
-  } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Cleanup failed" },
-      { status: 500 }
+      { deletedGroups: data ?? 0 },
+      { headers: noStoreHeaders }
+    );
+  } catch (err) {
+    console.error("[cron/cleanup] Unexpected error:", err);
+    return NextResponse.json(
+      { error: "Cleanup failed" },
+      { status: 500, headers: noStoreHeaders }
     );
   }
 }

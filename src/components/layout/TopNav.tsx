@@ -47,7 +47,7 @@ export function TopNav({
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                   active
                     ? "bg-emerald-100/80 text-emerald-900"
                     : "text-stone-600 hover:bg-stone-200/60 hover:text-stone-900"
@@ -67,7 +67,7 @@ export function TopNav({
               <NotificationBell unreadCount={unreadCount} />
               <Link
                 href="/groups/new"
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900"
               >
                 <PlusCircle className="h-4 w-4" />
                 <span>إنشاء مجموعة</span>

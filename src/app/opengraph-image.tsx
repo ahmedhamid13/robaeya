@@ -210,8 +210,9 @@ export default async function Image() {
       ...size,
       ...fontOptions,
       headers: {
-        "Cache-Control":
-          "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": fontData
+          ? "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+          : "no-store",
       },
     }
   );

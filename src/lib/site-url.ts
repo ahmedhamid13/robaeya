@@ -1,7 +1,10 @@
 export function getSiteUrl(): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (configured) {
-    return configured.replace(/\/+$/, "");
+    const withScheme = /^https?:\/\//i.test(configured)
+      ? configured
+      : `https://${configured}`;
+    return withScheme.replace(/\/+$/, "");
   }
   const vercelUrl = process.env.VERCEL_URL?.trim();
   if (vercelUrl) {

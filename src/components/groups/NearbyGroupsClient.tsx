@@ -486,7 +486,7 @@ export function NearbyGroupsClient({
               type="button"
               onClick={() => setPrayerFilter(opt.value)}
               aria-pressed={prayerFilter === opt.value}
-              className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              className={`min-h-[44px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 prayerFilter === opt.value
                   ? "bg-amber-700 text-white shadow-2xs"
                   : "bg-stone-100 text-stone-600 hover:bg-stone-200/70"
@@ -509,13 +509,14 @@ export function NearbyGroupsClient({
             <button
               key={opt.value}
               type="button"
+              aria-pressed={dateFilter === opt.value}
               onClick={() => {
                 setDateFilter(opt.value);
                 if (opt.value === "custom" && !customDate) {
                   setCustomDate(todayISO);
                 }
               }}
-              className={`min-h-[34px] rounded-xl px-3 py-1 text-xs font-bold transition ${
+              className={`min-h-[44px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 dateFilter === opt.value
                   ? "bg-emerald-800 text-white shadow-2xs"
                   : "bg-stone-100 text-stone-600 hover:bg-stone-200/70"
@@ -529,7 +530,7 @@ export function NearbyGroupsClient({
             <button
               type="button"
               onClick={clearAllFilters}
-              className="mr-auto inline-flex min-h-[32px] items-center gap-1 rounded-xl px-2.5 text-xs font-bold text-red-600 hover:bg-red-50"
+              className="mr-auto inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-xs font-bold text-red-600 hover:bg-red-50"
             >
               <X className="h-3.5 w-3.5" />
               <span>مسح</span>
@@ -571,8 +572,9 @@ export function NearbyGroupsClient({
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={sortBy === opt.value}
                   onClick={() => setSortBy(opt.value)}
-                  className={`min-h-[34px] rounded-xl px-3 py-1 text-xs font-bold transition ${
+                  className={`min-h-[44px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                     sortBy === opt.value
                       ? "bg-emerald-800 text-white"
                       : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
@@ -592,7 +594,7 @@ export function NearbyGroupsClient({
           <button
             type="button"
             onClick={requestLocation}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-50"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-50"
           >
             <Crosshair className="h-3.5 w-3.5 text-emerald-700" />
             <span>تحديث موقعي</span>
@@ -629,11 +631,12 @@ export function NearbyGroupsClient({
             />
           </div>
 
-          <div className="flex max-w-full min-w-0 items-center gap-1 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-1.5">
             {RADIUS_PRESETS.map((r) => (
               <button
                 key={r}
                 type="button"
+                aria-pressed={radiusKm === r}
                 onClick={() => {
                   setDraftRadiusKm(r);
                   if (r !== radiusKm) {
@@ -641,7 +644,7 @@ export function NearbyGroupsClient({
                     setRadiusKm(r);
                   }
                 }}
-                className={`min-h-[34px] shrink-0 rounded-xl px-2.5 py-1 text-xs font-bold transition ${
+                className={`min-h-[44px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   radiusKm === r
                     ? "bg-emerald-800 text-white"
                     : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-100"

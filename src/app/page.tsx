@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -34,6 +35,10 @@ function formatCompletedGroupsCount(count: number): string {
   if (count >= 3 && count <= 10) return `${count} رباعيات مكتملة`;
   return `${count} رباعية مكتملة`;
 }
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 const FAQ_ITEMS = [
   {

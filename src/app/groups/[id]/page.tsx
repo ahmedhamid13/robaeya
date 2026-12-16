@@ -56,6 +56,7 @@ export async function generateMetadata({
       return {
         title: g.mosque_name,
         description: desc,
+        alternates: { canonical: `/groups/${id}` },
         openGraph: { title: `رباعية — ${g.mosque_name}`, description: desc },
       };
     }
@@ -68,6 +69,7 @@ export async function generateMetadata({
     return {
       title: data.mosque_name,
       description: desc,
+      alternates: { canonical: `/groups/${id}` },
       openGraph: {
         title: `رباعية — ${data.mosque_name}`,
         description: desc,

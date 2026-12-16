@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
+import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getSiteUrl } from "@/lib/site-url";
 import { getCairoTodayISO } from "@/lib/format";
+
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
@@ -36,11 +39,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Include active public groups from Supabase in the sitemap so Google indexes upcoming groups
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-  if (supabaseUrl && supabaseAnonKey) {
+  if (!IS_LOCAL_MODE && supabaseUrl && supabaseKey) {
     try {
-      const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+      const supabase = createClient(supabaseUrl, supabaseKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
       const { data } = await supabase

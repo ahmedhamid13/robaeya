@@ -103,7 +103,10 @@ export function JoinByCodeClient({ initialCode }: { initialCode: string }) {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+        >
           {error}
         </div>
       )}

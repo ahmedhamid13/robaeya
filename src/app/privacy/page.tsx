@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 md:py-12">
       <Link
         href="/"
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-stone-600 transition hover:text-emerald-800"
+        className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-stone-600 transition hover:text-emerald-800"
       >
         <ArrowRight className="h-4 w-4" />
         <span>العودة للرئيسية</span>

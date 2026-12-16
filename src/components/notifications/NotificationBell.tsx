@@ -12,7 +12,7 @@ export function NotificationBell({ unreadCount }: { unreadCount: number }) {
     <Link
       href="/notifications"
       aria-label="الإشعارات"
-      className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${
+      className={`relative inline-flex h-11 w-11 items-center justify-center rounded-xl transition ${
         active
           ? "bg-emerald-100 text-emerald-900"
           : "text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"

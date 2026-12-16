@@ -236,8 +236,12 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const lat = Number(searchParams.get("lat"));
-  const lng = Number(searchParams.get("lng"));
+  const rawLat = searchParams.get("lat");
+  const rawLng = searchParams.get("lng");
+  const lat =
+    rawLat !== null && rawLat.trim() !== "" ? Number(rawLat) : Number.NaN;
+  const lng =
+    rawLng !== null && rawLng.trim() !== "" ? Number(rawLng) : Number.NaN;
   const rawRadius = Number(searchParams.get("radius") ?? "100000");
   const radiusParam = Number.isFinite(rawRadius) ? rawRadius : 100000;
   const q = (searchParams.get("q") ?? "").trim().slice(0, 100);

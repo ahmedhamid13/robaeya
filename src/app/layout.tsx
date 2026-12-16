@@ -43,9 +43,6 @@ export const metadata: Metadata = {
     "تعاون على البر والتقوى",
     "Robaeya",
   ],
-  alternates: {
-    canonical: "/",
-  },
   robots: {
     index: true,
     follow: true,

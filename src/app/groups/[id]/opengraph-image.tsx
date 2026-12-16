@@ -517,8 +517,9 @@ export default async function Image({
     : {};
 
   const cacheHeaders = {
-    "Cache-Control":
-      "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+    "Cache-Control": fontData
+      ? "public, max-age=300, s-maxage=300, stale-while-revalidate=600"
+      : "no-store",
   };
 
   try {

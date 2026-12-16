@@ -135,7 +135,7 @@ export default function AboutPage() {
       />
       <Link
         href="/"
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-stone-600 transition hover:text-emerald-800"
+        className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold text-stone-600 transition hover:text-emerald-800"
       >
         <ArrowRight className="h-4 w-4" />
         <span>العودة للرئيسية</span>
@@ -171,7 +171,7 @@ export default function AboutPage() {
             </span>
             .»
           </blockquote>
-          <p className="mt-2 text-xs text-stone-400">رواه مسلم</p>
+          <p className="mt-2 text-xs text-stone-500">رواه مسلم</p>
         </div>
       </section>
 
