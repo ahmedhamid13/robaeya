@@ -11,6 +11,7 @@ import {
   validateAndFormatMobilePhone,
 } from "@/lib/countries";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { trackEvent } from "@/lib/analytics";
 import { translateError } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 
@@ -123,6 +124,9 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           setError(data.error ?? "تعذر إتمام العملية.");
           return;
         }
+        trackEvent(mode === "signup" ? "auth_signup" : "auth_login", {
+          provider: "email",
+        });
         window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push(nextPath);
         router.refresh();
@@ -140,6 +144,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           setError("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
           return;
         }
+        trackEvent("auth_login", { provider: "email" });
         window.dispatchEvent(new Event("robaeya:auth-changed"));
         router.push(nextPath);
         router.refresh();
@@ -162,6 +167,7 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
           setError(translateError(signUpError.message));
           return;
         }
+        trackEvent("auth_signup", { provider: "email" });
         if (data.session) {
           window.dispatchEvent(new Event("robaeya:auth-changed"));
           router.push(nextPath);

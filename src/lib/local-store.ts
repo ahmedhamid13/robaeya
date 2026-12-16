@@ -75,6 +75,19 @@ interface LocalResetTokenRecord {
   expires_at: string;
 }
 
+interface LocalAnalyticsEventRecord {
+  event_name: string;
+  path: string;
+  referrer: string | null;
+  utm_source: string | null;
+  device_type: string;
+  is_pwa: boolean;
+  session_id: string | null;
+  user_id: string | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
 interface LocalDatabase {
   users: LocalUserRecord[];
   groups: RobaeyaGroup[];
@@ -84,6 +97,7 @@ interface LocalDatabase {
   joinRequests?: LocalJoinRequestRecord[];
   ratings?: LocalRatingRecord[];
   resetTokens?: LocalResetTokenRecord[];
+  analyticsEvents?: LocalAnalyticsEventRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), ".local-data");
@@ -1679,6 +1693,19 @@ export function localAddComment(userId: string, groupId: string, body: string) {
   db.comments.push(comment);
   writeDb(db);
   return comment;
+}
+
+export function localLogAnalyticsEvent(
+  event: Omit<LocalAnalyticsEventRecord, "created_at">
+) {
+  const db = readDb();
+  const list = db.analyticsEvents ?? [];
+  list.push({
+    ...event,
+    created_at: new Date().toISOString(),
+  });
+  db.analyticsEvents = list.slice(-1000);
+  writeDb(db);
 }
 
 export function localDeleteComment(userId: string, commentId: string) {

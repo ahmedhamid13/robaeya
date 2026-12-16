@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Download, Loader2, Sparkles } from "lucide-react";
+import { trackEvent } from "@/lib/analytics";
 import { generateStatusCardBlob } from "@/lib/status-card";
 
 interface StatusCardButtonProps {
@@ -71,6 +72,7 @@ export function StatusCardButton({
             text: shareText,
           });
           showTemporaryFeedback("shared");
+          trackEvent("status_card_download", { method: "share", is_solo: isSolo });
           return;
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") {
@@ -94,6 +96,7 @@ export function StatusCardButton({
       );
 
       showTemporaryFeedback("saved");
+      trackEvent("status_card_download", { method: "download", is_solo: isSolo });
     } catch {
       setFeedback("error");
     } finally {

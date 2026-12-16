@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { trackEvent } from "@/lib/analytics";
 import { getUpcomingFastingDays } from "@/lib/fasting-days";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -167,6 +168,11 @@ export function CreateGroupForm({
           setConfirmOpen(false);
           return;
         }
+        trackEvent("group_create", {
+          visibility: effectiveVisibility,
+          prayer_time: prayerTime,
+          join_mode: effectiveJoinMode,
+        });
         router.push(`/groups/${data.group.id}`);
         return;
       }
@@ -195,6 +201,11 @@ export function CreateGroupForm({
         return;
       }
 
+      trackEvent("group_create", {
+        visibility: effectiveVisibility,
+        prayer_time: prayerTime,
+        join_mode: effectiveJoinMode,
+      });
       const created = data as { id: string } | null;
       if (created?.id) {
         router.push(`/groups/${created.id}`);

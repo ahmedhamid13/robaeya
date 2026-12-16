@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Amiri, Cairo } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
+import { AnalyticsTracker } from "@/components/analytics/AnalyticsTracker";
 import { AppShell } from "@/components/layout/AppShell";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
@@ -101,6 +103,8 @@ export default function RootLayout({
     >
       <body className="min-h-dvh bg-[#faf8f5] font-sans text-stone-900">
         <AppShell>{children}</AppShell>
+        <AnalyticsTracker />
+        <Analytics />
       </body>
     </html>
   );

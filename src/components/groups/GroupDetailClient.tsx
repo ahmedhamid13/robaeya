@@ -32,6 +32,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
+import { trackEvent } from "@/lib/analytics";
 import { createClient } from "@/lib/supabase/client";
 import { GroupComments } from "@/components/groups/GroupComments";
 import { MemberRatingsCard } from "@/components/groups/MemberRatingsCard";
@@ -327,6 +328,7 @@ export function GroupDetailClient({
             setConfirmJoinOpen(false);
             return;
           }
+          trackEvent("group_join_request", { visibility: group.visibility });
           setConfirmJoinOpen(false);
           router.refresh();
           return;
@@ -341,6 +343,7 @@ export function GroupDetailClient({
           setConfirmJoinOpen(false);
           return;
         }
+        trackEvent("group_join_request", { visibility: group.visibility });
         setConfirmJoinOpen(false);
         router.refresh();
         return;
@@ -362,6 +365,7 @@ export function GroupDetailClient({
           setConfirmJoinOpen(false);
           return;
         }
+        trackEvent("group_join", { visibility: group.visibility });
         setConfirmJoinOpen(false);
         router.refresh();
         return;
@@ -377,6 +381,7 @@ export function GroupDetailClient({
         setConfirmJoinOpen(false);
         return;
       }
+      trackEvent("group_join", { visibility: group.visibility });
       setConfirmJoinOpen(false);
       router.refresh();
     } catch {
@@ -495,6 +500,7 @@ export function GroupDetailClient({
           setConfirmCompleteOpen(false);
           return;
         }
+        trackEvent("group_complete", { visibility: group.visibility });
         setConfirmCompleteOpen(false);
         router.refresh();
         return;
@@ -509,6 +515,7 @@ export function GroupDetailClient({
         setConfirmCompleteOpen(false);
         return;
       }
+      trackEvent("group_complete", { visibility: group.visibility });
       setConfirmCompleteOpen(false);
       router.refresh();
     } catch {
@@ -605,6 +612,7 @@ export function GroupDetailClient({
     group.visibility === "private" && isMember && Boolean(group.invite_code);
 
   const handleShareGroup = async () => {
+    trackEvent("share_native", { visibility: group.visibility });
     const { title, text, url, fullMessage } = buildGroupShareMessage(
       group,
       window.location.origin,
@@ -630,6 +638,7 @@ export function GroupDetailClient({
   };
 
   const handleWhatsAppShare = () => {
+    trackEvent("share_whatsapp", { visibility: group.visibility });
     const { fullMessage } = buildGroupShareMessage(
       group,
       window.location.origin,
@@ -643,6 +652,7 @@ export function GroupDetailClient({
   };
 
   const handleDownloadCalendar = () => {
+    trackEvent("calendar_download", { visibility: group.visibility });
     downloadGroupIcs(group, window.location.origin);
     setCalendarSaved(true);
     if (calendarTimerRef.current) clearTimeout(calendarTimerRef.current);
