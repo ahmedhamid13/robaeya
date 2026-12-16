@@ -44,17 +44,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (hideChrome) return;
     let cancelled = false;
+    let requestSeq = 0;
 
     const loadUnread = async () => {
+      const seq = ++requestSeq;
       try {
         if (IS_LOCAL_MODE) {
           const res = await fetch("/api/local/notifications");
-          if (!res.ok || cancelled) return;
+          if (!res.ok || cancelled || seq !== requestSeq) return;
           const data = (await res.json()) as {
             authenticated?: boolean;
             unreadCount?: number;
           };
-          if (!cancelled) {
+          if (!cancelled && seq === requestSeq) {
             setIsAuthenticated(Boolean(data.authenticated));
             setUnreadCount(data.unreadCount ?? 0);
           }
@@ -66,15 +68,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           data: { session },
         } = await supabase.auth.getSession();
         const user = session?.user ?? null;
-        if (!user || cancelled) {
-          if (!cancelled) {
+        if (!user || cancelled || seq !== requestSeq) {
+          if (!cancelled && seq === requestSeq) {
             setIsAuthenticated(false);
             setUnreadCount(0);
           }
           return;
         }
 
-        if (!cancelled) setIsAuthenticated(true);
+        if (!cancelled && seq === requestSeq) setIsAuthenticated(true);
 
         const { count } = await supabase
           .from("notifications")
@@ -82,7 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           .eq("user_id", user.id)
           .eq("is_read", false);
 
-        if (!cancelled) setUnreadCount(count ?? 0);
+        if (!cancelled && seq === requestSeq) setUnreadCount(count ?? 0);
       } catch {
         // Ignore transient network errors
       }
@@ -93,7 +95,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       void loadUnread();
     };
     window.addEventListener("robaeya:notifications-updated", onRefresh);
-    window.addEventListener("robaeya:auth-changed", onRefresh);
+    if (IS_LOCAL_MODE) {
+      window.addEventListener("robaeya:auth-changed", onRefresh);
+    }
 
     let authSubscription: { unsubscribe: () => void } | null = null;
     if (!IS_LOCAL_MODE) {
@@ -104,6 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (session?.user) {
           void loadUnread();
         } else {
+          ++requestSeq;
           setUnreadCount(0);
         }
       });
@@ -113,7 +118,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
       window.removeEventListener("robaeya:notifications-updated", onRefresh);
-      window.removeEventListener("robaeya:auth-changed", onRefresh);
+      if (IS_LOCAL_MODE) {
+        window.removeEventListener("robaeya:auth-changed", onRefresh);
+      }
       authSubscription?.unsubscribe();
     };
   }, [hideChrome]);

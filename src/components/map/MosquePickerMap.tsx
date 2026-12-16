@@ -340,6 +340,8 @@ export function MosquePickerMap({
       const wrapper = document.createElement("button");
       wrapper.type = "button";
       wrapper.title = mosque.name;
+      wrapper.setAttribute("aria-label", mosque.name);
+      wrapper.setAttribute("aria-pressed", "false");
       wrapper.style.cursor = "pointer";
       wrapper.style.padding = "4px";
       wrapper.style.background = "transparent";
@@ -348,7 +350,7 @@ export function MosquePickerMap({
 
       const dot = document.createElement("span");
       dot.className = MARKER_DOT_DEFAULT_CLASS;
-      dot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`;
+      dot.innerHTML = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`;
       wrapper.appendChild(dot);
 
       wrapper.addEventListener("click", (ev) => {
@@ -379,6 +381,7 @@ export function MosquePickerMap({
     for (const [id, entry] of markersMapRef.current.entries()) {
       const isSelected = id === selectedId;
       entry.wrapper.style.zIndex = isSelected ? "20" : "10";
+      entry.wrapper.setAttribute("aria-pressed", String(isSelected));
       entry.dot.className = isSelected
         ? MARKER_DOT_SELECTED_CLASS
         : MARKER_DOT_DEFAULT_CLASS;
@@ -429,17 +432,18 @@ export function MosquePickerMap({
             type="text"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
+            aria-label={`ابحث باسم المسجد في ${country.nameAr}`}
             placeholder={`ابحث باسم المسجد في ${country.nameAr}...`}
-            className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white py-2 pr-10 pl-9 text-sm text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+            className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white py-2 pr-10 pl-11 text-sm text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
           />
           {filterText && (
             <button
               type="button"
               onClick={() => setFilterText("")}
               aria-label="مسح البحث"
-              className="absolute top-1/2 left-2.5 -translate-y-1/2 rounded-full p-1 text-stone-400 hover:bg-stone-200/70 hover:text-stone-700"
+              className="absolute top-1/2 left-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-stone-400 hover:bg-stone-200/70 hover:text-stone-700"
             >
-              <X className="h-3.5 w-3.5" />
+              <X aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -447,7 +451,11 @@ export function MosquePickerMap({
         {/* Clean 1-tap radius selector */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-stone-50/80 px-3 py-2">
           <span className="text-xs font-bold text-stone-600">نطاق البحث:</span>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="نطاق البحث"
+            className="flex flex-wrap items-center gap-1.5"
+          >
             {[25, 100, 200, 300].map((preset) => (
               <button
                 key={preset}
@@ -464,7 +472,7 @@ export function MosquePickerMap({
                   );
                 }}
                 aria-pressed={radiusKm === preset}
-                className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                className={`min-h-[38px] rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                   radiusKm === preset
                     ? "bg-emerald-800 text-white shadow-xs"
                     : "bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-100"
@@ -495,19 +503,23 @@ export function MosquePickerMap({
 
         {/* Loading indicator */}
         {loading && (
-          <div className="absolute top-3 right-1/2 z-10 inline-flex translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-emerald-900 shadow-md">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute top-3 right-1/2 z-10 inline-flex translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-emerald-900 shadow-md"
+          >
+            <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin text-emerald-700" />
             <span>جاري جلب المساجد...</span>
           </div>
         )}
 
-        {/* Floating Locate-Me pill inside map corner (single clear GPS control) */}
+        {/* Floating Locate-Me pill inside map corner (clears bottom attribution bar on 360px/390px mobile) */}
         <button
           type="button"
           onClick={handleLocateMe}
           disabled={locating}
           aria-label="الانتقال لموقعي الحالي"
-          className="absolute bottom-3 left-3 z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-emerald-900 shadow-md ring-1 ring-stone-200/80 transition hover:bg-emerald-50 disabled:opacity-60"
+          className="absolute bottom-11 left-3 z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-bold text-emerald-900 shadow-md ring-1 ring-stone-200/80 transition hover:bg-emerald-50 disabled:opacity-60"
         >
           {locating ? (
             <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
@@ -519,7 +531,10 @@ export function MosquePickerMap({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
+        >
           {error}
         </div>
       )}
@@ -556,7 +571,7 @@ export function MosquePickerMap({
               مساجد {country.nameAr} ({filteredMosques.length})
             </span>
             {filteredMosques.length > 50 && (
-              <span className="text-stone-400">أقرب ٥٠ على الخريطة</span>
+              <span className="text-stone-600">أقرب ٥٠ على الخريطة</span>
             )}
           </div>
           <div className="max-h-44 space-y-1.5 overflow-y-auto p-2">
@@ -566,6 +581,7 @@ export function MosquePickerMap({
               <button
                 key={mosque.osmId}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   onSelectMosque(mosque);
                   const map = mapRef.current;
@@ -621,7 +637,7 @@ export function MosquePickerMap({
                     )}
                   </span>
                   {active && (
-                    <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-emerald-950">
+                    <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-[#022c22]">
                       مختار
                     </span>
                   )}

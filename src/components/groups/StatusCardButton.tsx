@@ -24,9 +24,12 @@ export function StatusCardButton({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const revokeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastBlobUrlRef = useRef<string | null>(null);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (timerRef.current) clearTimeout(timerRef.current);
       if (revokeTimerRef.current) clearTimeout(revokeTimerRef.current);
       if (lastBlobUrlRef.current) {
@@ -37,9 +40,12 @@ export function StatusCardButton({
   }, []);
 
   const showTemporaryFeedback = (next: "saved" | "shared") => {
+    if (!isMountedRef.current) return;
     setFeedback(next);
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setFeedback(null), 3000);
+    timerRef.current = setTimeout(() => {
+      if (isMountedRef.current) setFeedback(null);
+    }, 3000);
   };
 
   const handleGenerateAndShare = async () => {
@@ -54,6 +60,7 @@ export function StatusCardButton({
         eventDateLabel,
         siteLabel,
       });
+      if (!isMountedRef.current) return;
 
       const file = new File([blob], "robaeya-status.png", {
         type: "image/png",
@@ -76,10 +83,12 @@ export function StatusCardButton({
             title: shareTitle,
             text: shareText,
           });
+          if (!isMountedRef.current) return;
           showTemporaryFeedback("shared");
           trackEvent("status_card_download", { method: "share", is_solo: isSolo });
           return;
         } catch (err) {
+          if (!isMountedRef.current) return;
           if (err instanceof DOMException && err.name === "AbortError") {
             return; // User cancelled share sheet
           }
@@ -87,6 +96,7 @@ export function StatusCardButton({
         }
       }
 
+      if (!isMountedRef.current) return;
       if (lastBlobUrlRef.current) {
         URL.revokeObjectURL(lastBlobUrlRef.current);
       }
@@ -109,10 +119,10 @@ export function StatusCardButton({
       showTemporaryFeedback("saved");
       trackEvent("status_card_download", { method: "download", is_solo: isSolo });
     } catch {
-      setFeedback("error");
+      if (isMountedRef.current) setFeedback("error");
     } finally {
       busyRef.current = false;
-      setGenerating(false);
+      if (isMountedRef.current) setGenerating(false);
     }
   };
 

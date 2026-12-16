@@ -43,11 +43,17 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
-  // Fast-path for anonymous visitors (no Supabase auth cookies):
+  // Fast-path for anonymous visitors (no active Supabase auth token cookies):
   // Saves a GoTrue + Postgres round-trip on every public page & bot request.
   const hasSupabaseAuthCookie = request.cookies
     .getAll()
-    .some((c) => c.name.startsWith("sb-"));
+    .some(
+      (c) =>
+        c.name.startsWith("sb-") &&
+        c.name.includes("-auth-token") &&
+        !c.name.endsWith("-code-verifier") &&
+        c.value.length > 0
+    );
 
   if (!hasSupabaseAuthCookie) {
     if (matchesPrefix(pathname, PROTECTED_PREFIXES)) {

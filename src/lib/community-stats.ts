@@ -109,6 +109,9 @@ const getCachedSupabaseCommunityData = unstable_cache(
         .eq("status", "completed"),
     ]);
 
+    if (upcomingRes.error) throw upcomingRes.error;
+    if (completedCountRes.error) throw completedCountRes.error;
+
     const openUpcomingAll: PublicGroupPreview[] = (upcomingRes.data ?? [])
       .map((g) => ({
         id: String(g.id),

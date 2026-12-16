@@ -89,11 +89,13 @@ html.dark .bg-islamic-pattern {
   }
 
   html.dark .bg-stone-50,
+  html.dark .bg-stone-50\/90,
   html.dark .bg-stone-50\/80,
   html.dark .bg-stone-50\/70,
   html.dark .bg-stone-50\/60,
   html.dark .bg-stone-50\/50,
   html.dark .bg-stone-100,
+  html.dark .bg-stone-100\/90,
   html.dark .bg-stone-100\/80 {
     background-color: #1a2a24;
   }
@@ -247,6 +249,7 @@ html.dark .bg-islamic-pattern {
   html.dark .hover\:text-emerald-950:hover,
   html.dark .hover\:text-emerald-900:hover,
   html.dark .hover\:text-emerald-800:hover,
+  html.dark .hover\:text-emerald-700:hover,
   html.dark .group:hover .group-hover\:text-emerald-950,
   html.dark .group:hover .group-hover\:text-emerald-800 {
     color: #a7f3d0;

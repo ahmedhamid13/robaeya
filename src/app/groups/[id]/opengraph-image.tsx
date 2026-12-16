@@ -1,8 +1,8 @@
 import { ImageResponse } from "next/og";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { localGetGroupDetail } from "@/lib/local-store";
 import { loadCairoBoldFont } from "@/lib/og-font";
-import { createClient } from "@/lib/supabase/server";
 import { formatArabicShortDate, isGroupDateActive } from "@/lib/format";
 import type { PrayerTime } from "@/types/database";
 
@@ -41,8 +41,16 @@ async function fetchPublicGroupForOg(id: string): Promise<PublicOgGroup | null> 
       };
     }
 
-    const supabase = await createClient();
-    const { data: groupData } = await supabase
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey =
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    if (!supabaseUrl || !supabaseAnonKey) return null;
+
+    const supabase = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: groupData, error: groupError } = await supabase
       .from("groups")
       .select(
         "mosque_name, event_date, prayer_time, max_members, visibility, status"
@@ -51,7 +59,7 @@ async function fetchPublicGroupForOg(id: string): Promise<PublicOgGroup | null> 
       .eq("visibility", "public")
       .maybeSingle();
 
-    if (!groupData || groupData.visibility !== "public") {
+    if (groupError || !groupData || groupData.visibility !== "public") {
       return null;
     }
 
@@ -480,7 +488,7 @@ export default async function Image({
     return new ImageResponse(renderGenericCard(), {
       ...size,
       ...fontOptions,
-      headers: cacheHeaders,
+      headers: { "Cache-Control": "no-store" },
     });
   }
 }

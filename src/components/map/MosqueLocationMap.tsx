@@ -144,51 +144,60 @@ export function MosqueLocationMap({
   return (
     <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs">
       {/* Compact Map Header Bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/90 px-3.5 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/90 px-3 py-1.5">
         <button
           type="button"
           onClick={handleRecenter}
           title="إعادة التمركز على المسجد"
-          className="flex min-w-0 items-center gap-1.5 text-right text-xs font-extrabold text-emerald-950 transition hover:text-emerald-700"
+          aria-label={`إعادة التمركز على ${mosqueName}`}
+          className="flex min-h-[38px] min-w-0 items-center gap-1.5 text-right text-xs font-extrabold text-emerald-950 transition hover:text-emerald-700"
         >
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+          <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
           <span className="truncate">{mosqueName}</span>
         </button>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إخفاء الخريطة"
-            className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+        <div className="flex shrink-0 items-center gap-1.5">
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-800 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-emerald-900"
           >
-            <X className="h-3.5 w-3.5" />
-            <span>إخفاء</span>
-          </button>
-        )}
+            <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>الاتجاهات في جوجل ماب</span>
+          </a>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إخفاء الخريطة"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px] font-bold text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+            >
+              <X aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>إخفاء</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Interactive Map Canvas */}
-      <div className="relative bg-stone-100">
+      <div
+        role="region"
+        aria-label={`خريطة موقع ${mosqueName}`}
+        className="relative bg-stone-100"
+      >
         <div ref={containerRef} className="h-[210px] w-full sm:h-[240px]" />
 
         {/* Loading skeleton while MapLibre style & tiles load */}
         {!mapReady && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-stone-100/90 text-xs font-bold text-emerald-900">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-stone-100/90 text-xs font-bold text-emerald-900"
+          >
+            <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-emerald-700" />
             <span>جاري تحميل الخريطة...</span>
           </div>
         )}
-
-        {/* Floating Directions Button */}
-        <a
-          href={googleMapsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="absolute bottom-2.5 left-2.5 z-10 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-emerald-900"
-        >
-          <Navigation className="h-3.5 w-3.5" />
-          <span>الاتجاهات في جوجل ماب</span>
-        </a>
       </div>
     </div>
   );

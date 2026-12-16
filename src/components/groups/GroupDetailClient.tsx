@@ -47,7 +47,7 @@ const MosqueLocationMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="mt-4 h-[200px] w-full animate-pulse rounded-2xl border border-stone-200/90 bg-stone-100 sm:h-[220px]" />
+      <div className="mt-4 h-[250px] w-full animate-pulse rounded-2xl border border-stone-200/90 bg-stone-100 sm:h-[280px]" />
     ),
   }
 );
