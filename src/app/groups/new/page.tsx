@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertCircle } from "lucide-react";
+import { getCairoDateOffsetISO, getCairoTodayISO } from "@/lib/format";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetActiveGroups } from "@/lib/local-store";
@@ -25,6 +26,9 @@ function parseValidDateParam(raw?: string): string | undefined {
   ) {
     return undefined;
   }
+  const todayISO = getCairoTodayISO();
+  const maxISO = getCairoDateOffsetISO(365);
+  if (raw < todayISO || raw > maxISO) return undefined;
   return raw;
 }
 

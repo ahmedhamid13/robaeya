@@ -30,6 +30,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  if (request.nextUrl.pathname.endsWith("/opengraph-image")) {
+    return NextResponse.next();
+  }
+
   return updateSession(request);
 }
 

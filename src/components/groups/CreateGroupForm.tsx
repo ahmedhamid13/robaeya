@@ -296,41 +296,41 @@ export function CreateGroupForm({
 
           {upcomingFastingDays.length > 0 && (
             <div className="mb-2.5">
-              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-stone-600">
+              <p
+                id="fasting-days-label"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-stone-600"
+              >
                 <Sparkles className="h-3.5 w-3.5 text-amber-600" />
                 <span>أيام الصيام المستحبة القادمة</span>
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div
+                role="group"
+                aria-labelledby="fasting-days-label"
+                className="flex flex-wrap gap-2"
+              >
                 {upcomingFastingDays.map((day) => {
                   const isSelected = eventDate === day.isoDate;
                   const isBooked = bookedSet.has(day.isoDate);
-                  const isWhiteDay =
-                    day.kind === "white-day" || day.kind === "both";
                   return (
                     <button
                       key={day.isoDate}
                       type="button"
                       disabled={isBooked}
-                      aria-pressed={isSelected}
+                      aria-pressed={!isBooked && isSelected}
                       onClick={() => {
                         setEventDate(day.isoDate);
                         setError(null);
                       }}
                       className={`flex min-h-[44px] flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-right transition ${
                         isBooked
-                          ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400 opacity-60"
+                          ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-500"
                           : isSelected
-                            ? "border-emerald-700 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-700/20"
+                            ? "border-emerald-700 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-700/20 dark:border-emerald-500"
                             : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                       }`}
                     >
-                      <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold leading-4">
-                        <span>{day.label}</span>
-                        {isWhiteDay && (
-                          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
-                            أيام بيض
-                          </span>
-                        )}
+                      <span className="text-xs font-bold leading-4">
+                        {day.label}
                       </span>
                       <span className="mt-0.5 text-[11px] font-medium text-stone-500">
                         {isBooked ? "محجوز لديك" : day.sublabel}

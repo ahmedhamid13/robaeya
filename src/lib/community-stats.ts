@@ -71,23 +71,18 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
     const todayIso = getCairoTodayISO();
     const supabase = await createClient();
 
-    const [upcomingRes, activeCountRes, completedCountRes] = await Promise.all([
+    const [upcomingRes, completedCountRes] = await Promise.all([
       supabase
         .from("groups")
         .select(
-          "id, mosque_name, mosque_address, event_date, prayer_time, max_members, join_mode"
+          "id, mosque_name, mosque_address, event_date, prayer_time, max_members, join_mode",
+          { count: "exact" }
         )
         .eq("visibility", "public")
         .eq("status", "active")
         .gte("event_date", todayIso)
         .order("event_date", { ascending: true })
         .limit(3),
-      supabase
-        .from("groups")
-        .select("id", { head: true, count: "exact" })
-        .eq("visibility", "public")
-        .eq("status", "active")
-        .gte("event_date", todayIso),
       supabase
         .from("groups")
         .select("id", { head: true, count: "exact" })
@@ -108,8 +103,8 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
     );
 
     const activeOpenGroupsCount =
-      typeof activeCountRes.count === "number"
-        ? activeCountRes.count
+      typeof upcomingRes.count === "number"
+        ? upcomingRes.count
         : upcomingGroups.length;
     const completedGroupsCount =
       typeof completedCountRes.count === "number" ? completedCountRes.count : 0;

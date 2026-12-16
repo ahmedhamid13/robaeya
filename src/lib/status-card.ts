@@ -188,16 +188,20 @@ export async function generateStatusCardBlob(
     throw new Error("Status card generation is only supported in the browser.");
   }
 
-  // Wait for web fonts (Cairo & Amiri) to finish loading before drawing
+  const { sans, serif } = resolveLoadedFonts();
+
+  // Explicitly trigger Amiri & Cairo font downloads even on pages without font-serif text
   if (document.fonts) {
     try {
-      await document.fonts.ready;
+      await Promise.allSettled([
+        document.fonts.load(`700 48px ${serif}`),
+        document.fonts.load(`700 34px ${sans}`),
+        document.fonts.ready,
+      ]);
     } catch {
       // Proceed with fallback fonts if font loading fails
     }
   }
-
-  const { sans, serif } = resolveLoadedFonts();
 
   const canvas = document.createElement("canvas");
   canvas.width = CARD_WIDTH;
@@ -454,6 +458,9 @@ export async function generateStatusCardBlob(
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
+        // Release GPU backing-store memory immediately (especially important on iOS Safari)
+        canvas.width = 0;
+        canvas.height = 0;
         if (blob) {
           resolve(blob);
         } else {

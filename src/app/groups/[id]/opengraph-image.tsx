@@ -22,41 +22,66 @@ interface PublicOgGroup {
 }
 
 let cachedCairoFont: ArrayBuffer | null = null;
+let inFlightFontPromise: Promise<ArrayBuffer | null> | null = null;
+let fontFailureCooldownUntil = 0;
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function loadCairoBoldFont(): Promise<ArrayBuffer | null> {
   if (cachedCairoFont) return cachedCairoFont;
-  try {
-    const cssRes = await fetch(
-      "https://fonts.googleapis.com/css2?family=Cairo:wght@700&display=swap",
-      {
-        headers: {
-          // Request TTF format (Satori supports TTF/OTF/WOFF, not WOFF2)
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_6_8; de-at) AppleWebKit/533.21.1 (KHTML, like Gecko) Version/5.0.5 Safari/533.21.1",
-        },
-        signal: AbortSignal.timeout(2500),
-      }
-    );
-    if (!cssRes.ok) return null;
-    const css = await cssRes.text();
-    const match =
-      css.match(/src:\s*url\(([^)]+)\)\s*format\(['"]truetype['"]\)/i) ??
-      css.match(/url\((https:\/\/fonts\.gstatic\.com[^)]+)\)/i);
-    if (!match?.[1]) return null;
+  if (Date.now() < fontFailureCooldownUntil) return null;
+  if (inFlightFontPromise) return inFlightFontPromise;
 
-    const fontRes = await fetch(match[1], {
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!fontRes.ok) return null;
-    const buffer = await fontRes.arrayBuffer();
-    cachedCairoFont = buffer;
-    return buffer;
-  } catch {
-    return null;
-  }
+  inFlightFontPromise = (async () => {
+    try {
+      const cssRes = await fetch(
+        "https://fonts.googleapis.com/css2?family=Cairo:wght@700&display=swap",
+        {
+          headers: {
+            // Request TTF format (Satori supports TTF/OTF/WOFF, not WOFF2)
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_6_8; de-at) AppleWebKit/533.21.1 (KHTML, like Gecko) Version/5.0.5 Safari/533.21.1",
+          },
+          signal: AbortSignal.timeout(2500),
+        }
+      );
+      if (!cssRes.ok) {
+        fontFailureCooldownUntil = Date.now() + 60_000;
+        return null;
+      }
+      const css = await cssRes.text();
+      const match =
+        css.match(/src:\s*url\(([^)]+)\)\s*format\(['"]truetype['"]\)/i) ??
+        css.match(/url\((https:\/\/fonts\.gstatic\.com[^)]+)\)/i);
+      if (!match?.[1]) {
+        fontFailureCooldownUntil = Date.now() + 60_000;
+        return null;
+      }
+
+      const fontRes = await fetch(match[1], {
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!fontRes.ok) {
+        fontFailureCooldownUntil = Date.now() + 60_000;
+        return null;
+      }
+      const buffer = await fontRes.arrayBuffer();
+      cachedCairoFont = buffer;
+      return buffer;
+    } catch {
+      fontFailureCooldownUntil = Date.now() + 60_000;
+      return null;
+    } finally {
+      inFlightFontPromise = null;
+    }
+  })();
+
+  return inFlightFontPromise;
 }
 
 async function fetchPublicGroupForOg(id: string): Promise<PublicOgGroup | null> {
+  if (!UUID_REGEX.test(id)) return null;
   try {
     if (IS_LOCAL_MODE) {
       const detail = localGetGroupDetail(id, null);
@@ -72,24 +97,23 @@ async function fetchPublicGroupForOg(id: string): Promise<PublicOgGroup | null> 
     }
 
     const supabase = await createClient();
-    const [{ data: groupData }, { count: memberCount }] = await Promise.all([
-      supabase
-        .from("groups")
-        .select(
-          "mosque_name, event_date, prayer_time, max_members, visibility, status"
-        )
-        .eq("id", id)
-        .eq("visibility", "public")
-        .maybeSingle(),
-      supabase
-        .from("group_members")
-        .select("user_id", { count: "exact", head: true })
-        .eq("group_id", id),
-    ]);
+    const { data: groupData } = await supabase
+      .from("groups")
+      .select(
+        "mosque_name, event_date, prayer_time, max_members, visibility, status"
+      )
+      .eq("id", id)
+      .eq("visibility", "public")
+      .maybeSingle();
 
     if (!groupData || groupData.visibility !== "public") {
       return null;
     }
+
+    const { count: memberCount } = await supabase
+      .from("group_members")
+      .select("user_id", { count: "exact", head: true })
+      .eq("group_id", id);
 
     return {
       mosque_name: String(groupData.mosque_name ?? ""),
@@ -258,10 +282,14 @@ function renderPublicGroupCard(group: PublicOgGroup) {
       ? Math.max(0, group.max_members - group.member_count)
       : null;
 
-  const mosqueTitle =
-    group.mosque_name.length > 44
-      ? `${group.mosque_name.slice(0, 43)}…`
-      : group.mosque_name;
+  const isTruncated = group.mosque_name.length > 36;
+  const rawMosqueTitle = isTruncated
+    ? group.mosque_name.slice(0, 35).trim()
+    : group.mosque_name;
+  const mosqueTitleDisplay = isTruncated
+    ? `… ${rtl(rawMosqueTitle)}`
+    : rtl(rawMosqueTitle);
+  const mosqueFontSize = rawMosqueTitle.length > 26 ? 50 : 60;
 
   return (
     <div
@@ -369,7 +397,7 @@ function renderPublicGroupCard(group: PublicOgGroup) {
       >
         <div
           style={{
-            fontSize: 64,
+            fontSize: mosqueFontSize,
             fontWeight: 700,
             color: "#ffffff",
             lineHeight: 1.25,
@@ -377,7 +405,7 @@ function renderPublicGroupCard(group: PublicOgGroup) {
             display: "flex",
           }}
         >
-          {rtl(mosqueTitle)}
+          {mosqueTitleDisplay}
         </div>
 
         <div
@@ -488,17 +516,25 @@ export default async function Image({
       }
     : {};
 
+  const cacheHeaders = {
+    "Cache-Control":
+      "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+  };
+
   try {
     return new ImageResponse(
       group ? renderPublicGroupCard(group) : renderGenericCard(),
       {
         ...size,
         ...fontOptions,
+        headers: cacheHeaders,
       }
     );
   } catch {
     return new ImageResponse(renderGenericCard(), {
       ...size,
+      ...fontOptions,
+      headers: cacheHeaders,
     });
   }
 }

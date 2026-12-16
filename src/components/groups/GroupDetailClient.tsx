@@ -833,11 +833,11 @@ export function GroupDetailClient({
           {/* Completed Celebration Banner */}
           {group.status === "completed" && (
             <div className="mt-5 flex flex-col gap-3.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-extrabold">
                     {isSolo
                       ? "تقبّل الله منك! تم إتمام رباعيتك الفردية وإغلاقها"

@@ -223,7 +223,7 @@ export default async function HomePage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {fastingDays.map((day) => {
               const targetPath = `/groups/new?date=${day.isoDate}`;
               const href = isLoggedIn
@@ -253,10 +253,10 @@ export default async function HomePage() {
                       <CalendarDays className="h-5 w-5" />
                     </span>
                     <div className="min-w-0 text-right">
-                      <p className="truncate text-sm font-bold text-emerald-950">
+                      <p className="text-sm font-bold leading-snug text-emerald-950">
                         {day.label}
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-stone-500">
+                      <p className="mt-0.5 text-xs text-stone-500">
                         {day.sublabel}
                       </p>
                     </div>

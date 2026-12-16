@@ -1,17 +1,28 @@
 import type { PrayerTime } from "@/types/database";
 
 export function getCairoTodayISO(): string {
-  return getCairoDateOffsetISO(0);
-}
-
-export function getCairoDateOffsetISO(days: number): string {
-  const d = days === 0 ? new Date() : new Date(Date.now() + days * 86400000);
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Cairo",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(d);
+  }).format(new Date());
+}
+
+/**
+ * Advances Cairo's current calendar date by `days` using pure UTC calendar math
+ * (immune to Egypt's April/October DST 23h/25h transitions).
+ */
+export function getCairoDateOffsetISO(days: number): string {
+  const todayISO = getCairoTodayISO();
+  if (days === 0) return todayISO;
+  const [y, m, d] = todayISO.split("-").map(Number);
+  if (!y || !m || !d) return todayISO;
+  const shifted = new Date(Date.UTC(y, m - 1, d + days, 12, 0, 0));
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 export function normalizeArabic(text: string): string {
@@ -45,13 +56,22 @@ export function sanitizeNextPath(
   next?: string | null,
   fallback = "/groups"
 ): string {
+  if (!next || /[\u0000-\u001f\u007f]/.test(next)) {
+    return fallback;
+  }
   if (
-    next &&
     next.startsWith("/") &&
     !next.startsWith("//") &&
     !next.startsWith("/\\")
   ) {
-    return next;
+    try {
+      const parsed = new URL(next, "http://localhost");
+      if (parsed.origin === "http://localhost") {
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    } catch {
+      return fallback;
+    }
   }
   return fallback;
 }

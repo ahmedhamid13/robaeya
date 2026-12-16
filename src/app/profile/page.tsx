@@ -176,10 +176,14 @@ export default async function ProfilePage() {
               aria-valuenow={milestoneProgress.progressPercent}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="التقدم نحو الشارة التالية"
+              aria-label={
+                milestoneProgress.next
+                  ? "التقدم نحو الشارة التالية"
+                  : "اكتمال جميع شارات الرباعية"
+              }
             >
               <div
-                className="h-full rounded-full bg-emerald-800 transition-all"
+                className="h-full rounded-full bg-emerald-800 transition-all dark:bg-emerald-400"
                 style={{ width: `${milestoneProgress.progressPercent}%` }}
               />
             </div>
@@ -205,7 +209,7 @@ export default async function ProfilePage() {
                   className={`flex items-start gap-3 rounded-xl border p-3 transition ${
                     isUnlocked
                       ? "border-emerald-200 bg-emerald-50/70"
-                      : "border-stone-200/80 bg-white opacity-75"
+                      : "border-stone-200/80 bg-white"
                   }`}
                 >
                   <div
@@ -313,7 +317,7 @@ export default async function ProfilePage() {
               href={`/groups/new?date=${nextFastingDay.isoDate}`}
               className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-emerald-800 px-4 py-2 text-center text-xs font-bold text-white transition hover:bg-emerald-900"
             >
-              خطّط لرباعية في {nextFastingDay.label}
+              خطّط لهذا اليوم
             </Link>
           </div>
         )}

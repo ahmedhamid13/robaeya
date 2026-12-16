@@ -137,6 +137,7 @@ html.dark .bg-islamic-pattern {
   html.dark .border-stone-200,
   html.dark .border-stone-200\/90,
   html.dark .border-stone-200\/80,
+  html.dark .border-stone-200\/70,
   html.dark .border-stone-300 {
     border-color: #243830;
   }
@@ -151,6 +152,7 @@ html.dark .bg-islamic-pattern {
 
   html.dark .border-amber-200,
   html.dark .border-amber-200\/80,
+  html.dark .border-amber-200\/70,
   html.dark .border-amber-300 {
     border-color: rgba(251, 191, 36, 0.3);
   }
@@ -239,8 +241,19 @@ html.dark .bg-islamic-pattern {
 
   html.dark .hover\:text-emerald-950:hover,
   html.dark .hover\:text-emerald-900:hover,
-  html.dark .hover\:text-emerald-800:hover {
+  html.dark .hover\:text-emerald-800:hover,
+  html.dark .group:hover .group-hover\:text-emerald-950,
+  html.dark .group:hover .group-hover\:text-emerald-800 {
     color: #a7f3d0;
+  }
+
+  html.dark .hover\:border-emerald-200:hover,
+  html.dark .hover\:border-emerald-300:hover {
+    border-color: rgba(52, 211, 153, 0.45);
+  }
+
+  html.dark .hover\:border-amber-300:hover {
+    border-color: rgba(251, 191, 36, 0.5);
   }
 
   html.dark .hover\:bg-emerald-50:hover,

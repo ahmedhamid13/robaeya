@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Compass, Lock } from "lucide-react";
+import { sanitizeNextPath } from "@/lib/format";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
 import { LoginForm } from "@/components/auth/LoginForm";
 
@@ -22,14 +23,8 @@ interface LoginPageProps {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
-  const nextPath =
-    params.next &&
-    params.next.startsWith("/") &&
-    !params.next.startsWith("//") &&
-    !params.next.startsWith("/\\")
-      ? params.next
-      : "/groups";
-  const targetLabel = NEXT_ROUTE_LABELS[nextPath];
+  const nextPath = sanitizeNextPath(params.next, "/groups");
+  const targetLabel = NEXT_ROUTE_LABELS[nextPath.split("?")[0]];
 
   return (
     <div className="bg-islamic-pattern flex min-h-dvh flex-col items-center justify-center px-4 py-10">

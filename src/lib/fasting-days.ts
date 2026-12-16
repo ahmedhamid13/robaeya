@@ -21,37 +21,81 @@ const ARABIC_WEEKDAYS = [
   "السبت",
 ];
 
-function getHijriParts(date: Date): {
-  day: number | null;
-  monthAr: string | null;
-} {
+// Hoisted module-level formatters (zero per-loop allocation overhead)
+const hijriNumericFormatter = (() => {
   try {
-    const enParts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+    return new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
       day: "numeric",
       month: "numeric",
       timeZone: "UTC",
-    }).formatToParts(date);
-    const dayStr = enParts.find((p) => p.type === "day")?.value;
-    const day = dayStr ? Number.parseInt(dayStr, 10) : NaN;
+    });
+  } catch {
+    return null;
+  }
+})();
 
-    const arParts = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", {
+const hijriMonthArFormatter = (() => {
+  try {
+    return new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", {
       month: "long",
       timeZone: "UTC",
-    }).formatToParts(date);
+    });
+  } catch {
+    return null;
+  }
+})();
+
+const shortGregFormatter = new Intl.DateTimeFormat("ar-EG", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+function getHijriParts(date: Date): {
+  day: number | null;
+  month: number | null;
+  monthAr: string | null;
+} {
+  if (!hijriNumericFormatter || !hijriMonthArFormatter) {
+    return { day: null, month: null, monthAr: null };
+  }
+  try {
+    const enParts = hijriNumericFormatter.formatToParts(date);
+    const dayStr = enParts.find((p) => p.type === "day")?.value;
+    const monthStr = enParts.find((p) => p.type === "month")?.value;
+    const day = dayStr ? Number.parseInt(dayStr, 10) : NaN;
+    const month = monthStr ? Number.parseInt(monthStr, 10) : NaN;
+
+    const arParts = hijriMonthArFormatter.formatToParts(date);
     const monthAr = arParts.find((p) => p.type === "month")?.value ?? null;
 
     return {
       day: Number.isFinite(day) ? day : null,
+      month: Number.isFinite(month) ? month : null,
       monthAr,
     };
   } catch {
-    return { day: null, monthAr: null };
+    return { day: null, month: null, monthAr: null };
   }
 }
 
 /**
+ * Checks whether a Hijri date is one of the 5 Islamically prohibited fasting days:
+ * 1 Shawwal (Eid al-Fitr) and 10–13 Dhul-Hijjah (Eid al-Adha & Days of Tashreeq).
+ */
+function isProhibitedFastingDay(
+  hijriMonth: number | null,
+  hijriDay: number | null
+): boolean {
+  if (hijriMonth === null || hijriDay === null) return false;
+  if (hijriMonth === 10 && hijriDay === 1) return true;
+  if (hijriMonth === 12 && hijriDay >= 10 && hijriDay <= 13) return true;
+  return false;
+}
+
+/**
  * Returns upcoming Sunnah fasting days (Monday, Thursday, and Hijri White Days 13/14/15)
- * over the next `horizonDays` days in Africa/Cairo timezone, with $0 external APIs.
+ * over the next `horizonDays` days in Africa/Cairo timezone, excluding prohibited days.
  */
 export function getUpcomingFastingDays(
   limit = 6,
@@ -65,10 +109,13 @@ export function getUpcomingFastingDays(
     if (!y || !m || !d) continue;
 
     const utcNoon = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    const { day: hijriDay, month: hijriMonth, monthAr: hijriMonthAr } =
+      getHijriParts(utcNoon);
+
+    if (isProhibitedFastingDay(hijriMonth, hijriDay)) continue;
+
     const dow = utcNoon.getUTCDay(); // 1 = Monday, 4 = Thursday
     const isWeekly = dow === 1 || dow === 4;
-
-    const { day: hijriDay, monthAr: hijriMonthAr } = getHijriParts(utcNoon);
     const isWhiteDay =
       hijriDay !== null && (hijriDay === 13 || hijriDay === 14 || hijriDay === 15);
 
@@ -78,11 +125,7 @@ export function getUpcomingFastingDays(
       isWeekly && isWhiteDay ? "both" : isWhiteDay ? "white-day" : "weekly";
 
     const dayName = ARABIC_WEEKDAYS[dow] ?? "";
-    const shortGreg = new Intl.DateTimeFormat("ar-EG", {
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    }).format(utcNoon);
+    const shortGreg = shortGregFormatter.format(utcNoon);
 
     const relativePrefix =
       offset === 0 ? "اليوم • " : offset === 1 ? "غداً • " : "";

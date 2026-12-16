@@ -19,22 +19,26 @@ export function StatusCardButton({
   const [feedback, setFeedback] = useState<"saved" | "shared" | "error" | null>(
     null
   );
+  const busyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revokeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (revokeTimerRef.current) clearTimeout(revokeTimerRef.current);
     };
   }, []);
 
-  const showTemporaryFeedback = (next: "saved" | "shared" | "error") => {
+  const showTemporaryFeedback = (next: "saved" | "shared") => {
     setFeedback(next);
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setFeedback(null), 3000);
   };
 
   const handleGenerateAndShare = async () => {
-    if (generating) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setGenerating(true);
     setFeedback(null);
 
@@ -83,23 +87,28 @@ export function StatusCardButton({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+      if (revokeTimerRef.current) clearTimeout(revokeTimerRef.current);
+      revokeTimerRef.current = setTimeout(
+        () => URL.revokeObjectURL(blobUrl),
+        30000
+      );
 
       showTemporaryFeedback("saved");
     } catch {
-      showTemporaryFeedback("error");
+      setFeedback("error");
     } finally {
+      busyRef.current = false;
       setGenerating(false);
     }
   };
 
   return (
-    <div className="inline-flex flex-col items-start gap-1">
+    <div className="flex w-full flex-col items-stretch gap-1.5 sm:inline-flex sm:w-auto sm:items-start">
       <button
         type="button"
         onClick={handleGenerateAndShare}
         disabled={generating}
-        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-900 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
+        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-900 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70 sm:w-auto"
       >
         {generating ? (
           <Loader2
@@ -129,7 +138,7 @@ export function StatusCardButton({
       </button>
 
       {feedback === "error" && (
-        <span className="text-[11px] font-semibold text-red-700">
+        <span role="alert" className="text-[11px] font-semibold text-red-700">
           تعذر إنشاء البطاقة الآن. حاول مرة أخرى.
         </span>
       )}
