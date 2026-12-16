@@ -127,7 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <TopNav unreadCount={unreadCount} isAuthenticated={isAuthenticated} />
 
       {/* Compact mobile top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-stone-200/80 bg-[#faf8f5]/95 px-4 backdrop-blur-md md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-stone-200/80 bg-[#faf8f5] px-4 md:hidden">
         <Link href="/">
           <RobaeyaLogo size="sm" />
         </Link>

@@ -34,11 +34,21 @@ export function MosqueLocationMap({
     try {
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
+      const deviceMemory = (navigator as Navigator & { deviceMemory?: number })
+        .deviceMemory;
+      const maxDpr = deviceMemory && deviceMemory <= 2 ? 1.5 : 2;
+
       const map = new maplibregl.Map({
         container: containerRef.current,
         style: "https://tiles.openfreemap.org/styles/liberty",
         center: [lng, lat],
         zoom: 15.2,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, maxDpr),
+        maxTileCacheSize: 10,
+        maxTileCacheZoomLevels: 2,
+        fadeDuration: 0,
+        dragRotate: false,
+        pitchWithRotate: false,
         attributionControl: { compact: true },
       });
 
@@ -108,7 +118,7 @@ export function MosqueLocationMap({
       <div ref={containerRef} className="h-[200px] w-full sm:h-[220px]" />
 
       {/* Mosque name pill */}
-      <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex max-w-[70%] items-center gap-1.5 rounded-xl bg-white/95 px-2.5 py-1.5 text-xs font-extrabold text-emerald-950 shadow-sm backdrop-blur-xs">
+      <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex max-w-[70%] items-center gap-1.5 rounded-xl bg-white/95 px-2.5 py-1.5 text-xs font-extrabold text-emerald-950 shadow-sm">
         <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
         <span className="truncate">{mosqueName}</span>
       </div>

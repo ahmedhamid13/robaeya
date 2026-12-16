@@ -123,6 +123,8 @@ function drawCrescentEmblem(
     ictx.fill();
 
     ctx.drawImage(iconCanvas, cx - 100, cy - 100);
+    iconCanvas.width = 0;
+    iconCanvas.height = 0;
   }
 
   ctx.restore();

@@ -24,7 +24,7 @@ export function BottomNav({ isAuthenticated }: { isAuthenticated: boolean }) {
   return (
     <nav
       aria-label="التنقل الرئيسي"
-      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-stone-200/90 bg-white/95 backdrop-blur-md md:hidden"
+      className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-stone-200/90 bg-white md:hidden"
     >
       <div
         className={`mx-auto grid h-16 max-w-lg items-center px-2 ${

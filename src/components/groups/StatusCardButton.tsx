@@ -23,11 +23,16 @@ export function StatusCardButton({
   const busyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const revokeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastBlobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       if (revokeTimerRef.current) clearTimeout(revokeTimerRef.current);
+      if (lastBlobUrlRef.current) {
+        URL.revokeObjectURL(lastBlobUrlRef.current);
+        lastBlobUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -82,7 +87,11 @@ export function StatusCardButton({
         }
       }
 
+      if (lastBlobUrlRef.current) {
+        URL.revokeObjectURL(lastBlobUrlRef.current);
+      }
       const blobUrl = URL.createObjectURL(blob);
+      lastBlobUrlRef.current = blobUrl;
       const link = document.createElement("a");
       link.href = blobUrl;
       link.download = "robaeya-status.png";
@@ -90,10 +99,12 @@ export function StatusCardButton({
       link.click();
       document.body.removeChild(link);
       if (revokeTimerRef.current) clearTimeout(revokeTimerRef.current);
-      revokeTimerRef.current = setTimeout(
-        () => URL.revokeObjectURL(blobUrl),
-        30000
-      );
+      revokeTimerRef.current = setTimeout(() => {
+        if (lastBlobUrlRef.current === blobUrl) {
+          lastBlobUrlRef.current = null;
+        }
+        URL.revokeObjectURL(blobUrl);
+      }, 30000);
 
       showTemporaryFeedback("saved");
       trackEvent("status_card_download", { method: "download", is_solo: isSolo });

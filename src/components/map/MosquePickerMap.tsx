@@ -114,11 +114,20 @@ export function MosquePickerMap({
     try {
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
+      const deviceMemory = (navigator as Navigator & { deviceMemory?: number })
+        .deviceMemory;
+      const maxDpr = deviceMemory && deviceMemory <= 2 ? 1.5 : 2;
+
       map = new maplibregl.Map({
         container: mapContainerRef.current,
         style: "https://tiles.openfreemap.org/styles/liberty",
         center: [defaultCenter.lng, defaultCenter.lat],
         zoom: 13.5,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, maxDpr),
+        maxTileCacheSize: 20,
+        maxTileCacheZoomLevels: 2,
+        dragRotate: false,
+        pitchWithRotate: false,
         attributionControl: { compact: true },
       });
 
@@ -306,7 +315,16 @@ export function MosquePickerMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const nextIds = new Set(filteredMosques.map((m) => m.osmId));
+    // Cap rendered DOM markers to nearest 50 (always preserving selectedMosque) to save GPU compositing layers
+    const visibleMosques = filteredMosques.slice(0, 50);
+    if (
+      selectedMosque &&
+      !visibleMosques.some((m) => m.osmId === selectedMosque.osmId)
+    ) {
+      visibleMosques.push(selectedMosque);
+    }
+
+    const nextIds = new Set(visibleMosques.map((m) => m.osmId));
 
     // Remove stale markers
     for (const [id, entry] of markersMapRef.current.entries()) {
@@ -317,7 +335,7 @@ export function MosquePickerMap({
     }
 
     // Add newly visible markers
-    for (const mosque of filteredMosques) {
+    for (const mosque of visibleMosques) {
       if (markersMapRef.current.has(mosque.osmId)) continue;
 
       // Outer wrapper MUST NOT have CSS transform/transition so MapLibre's translate() never glitches
@@ -355,7 +373,7 @@ export function MosquePickerMap({
 
       markersMapRef.current.set(mosque.osmId, { marker, wrapper, dot });
     }
-  }, [filteredMosques, onSelectMosque]);
+  }, [filteredMosques, onSelectMosque, selectedMosque]);
 
   // Update selected marker highlight in-place without rebuilding DOM markers
   useEffect(() => {
@@ -549,7 +567,7 @@ export function MosquePickerMap({
         </button>
 
         {/* Mosque-only helper badge (top-right so it never overlaps bottom-right OSM attribution) */}
-        <div className="pointer-events-none absolute top-3 right-3 z-10 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-stone-700 shadow-xs backdrop-blur-xs">
+        <div className="pointer-events-none absolute top-3 right-3 z-10 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-stone-700 shadow-xs">
           مساجد {country.nameAr} فقط ({filteredMosques.length} مسجد)
         </div>
       </div>
