@@ -18,19 +18,26 @@ export type AnalyticsEventName =
   | "status_card_download";
 
 const SESSION_ID_KEY = "robaeya_analytics_sid";
+let fallbackSessionId: string | null = null;
+
+function generateSessionId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `s_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function getOrCreateSessionId(): string {
   try {
     const existing = window.sessionStorage.getItem(SESSION_ID_KEY);
     if (existing) return existing;
-    const sid =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `s_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const sid = generateSessionId();
     window.sessionStorage.setItem(SESSION_ID_KEY, sid);
     return sid;
   } catch {
-    return `s_${Date.now()}`;
+    if (!fallbackSessionId) {
+      fallbackSessionId = generateSessionId();
+    }
+    return fallbackSessionId;
   }
 }
 

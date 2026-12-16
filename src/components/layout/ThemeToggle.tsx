@@ -10,34 +10,24 @@ export function ThemeToggle() {
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
-    const applySavedTheme = () => {
-      try {
-        const saved = window.localStorage.getItem(THEME_KEY);
-        const prefersDark =
-          window.matchMedia &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches;
-        const shouldBeDark = saved === "dark" || (!saved && prefersDark);
-        document.documentElement.classList.toggle("dark", shouldBeDark);
-        setIsDark(shouldBeDark);
-      } catch {
-        setIsDark(document.documentElement.classList.contains("dark"));
-      }
-    };
     const sync = () => {
       setIsDark(document.documentElement.classList.contains("dark"));
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === THEME_KEY) {
-        const nextDark = e.newValue === "dark";
+        const prefersDark =
+          window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const nextDark =
+          e.newValue === "dark" || (e.newValue === null && prefersDark);
         document.documentElement.classList.toggle("dark", nextDark);
         setIsDark(nextDark);
       }
     };
-    const timer = setTimeout(applySavedTheme, 0);
+    sync();
     window.addEventListener(THEME_EVENT, sync);
     window.addEventListener("storage", onStorage);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener(THEME_EVENT, sync);
       window.removeEventListener("storage", onStorage);
     };

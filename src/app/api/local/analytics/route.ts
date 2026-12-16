@@ -31,7 +31,11 @@ export async function POST(request: Request) {
       session_id: body.p_session_id ?? null,
       user_id: user?.id ?? null,
       meta:
-        body.p_meta && typeof body.p_meta === "object" ? body.p_meta : {},
+        body.p_meta &&
+        typeof body.p_meta === "object" &&
+        !Array.isArray(body.p_meta)
+          ? body.p_meta
+          : {},
     });
 
     return NextResponse.json({ ok: true });

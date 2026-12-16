@@ -224,7 +224,7 @@ export function GroupComments({
           type="button"
           onClick={handleRefresh}
           disabled={refreshing}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100 disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100 disabled:opacity-50"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -261,7 +261,7 @@ export function GroupComments({
                   <div className="flex items-center gap-2">
                     <span
                       suppressHydrationWarning
-                      className="text-[11px] text-stone-400"
+                      className="text-[11px] text-stone-600"
                     >
                       {formatRelativeTime(comment.created_at)}
                     </span>
@@ -270,9 +270,10 @@ export function GroupComments({
                         type="button"
                         onClick={() => setPendingDeleteId(comment.id)}
                         title="حذف التعليق"
-                        className="rounded-md p-1 text-stone-400 transition hover:bg-red-50 hover:text-red-600"
+                        aria-label="حذف التعليق"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-red-50 hover:text-red-600"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
                       </button>
                     )}
                   </div>
@@ -295,6 +296,7 @@ export function GroupComments({
         <form onSubmit={handleSend} className="mt-4 flex gap-2">
           <input
             type="text"
+            aria-label="كتابة تعليق للتنسيق مع المجموعة"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             maxLength={500}
@@ -315,7 +317,7 @@ export function GroupComments({
           </button>
         </form>
       ) : (
-        <p className="mt-4 rounded-xl bg-stone-100 px-3 py-2 text-center text-xs text-stone-500">
+        <p className="mt-4 rounded-xl bg-stone-100 px-3 py-2 text-center text-xs text-stone-600">
           التعليقات مغلقة لأن المجموعة منتهية أو ملغاة.
         </p>
       )}

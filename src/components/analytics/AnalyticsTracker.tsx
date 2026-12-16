@@ -12,16 +12,19 @@ const OPEN_LOGGED_KEY = "robaeya_open_logged";
  */
 export function AnalyticsTracker() {
   const pathname = usePathname();
+  const openCheckedRef = useRef(false);
   const lastTrackedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (openCheckedRef.current) return;
+    openCheckedRef.current = true;
     try {
       if (!window.sessionStorage.getItem(OPEN_LOGGED_KEY)) {
         window.sessionStorage.setItem(OPEN_LOGGED_KEY, "1");
         trackEvent("app_open", {}, pathname);
       }
     } catch {
-      // Ignore storage errors
+      trackEvent("app_open", {}, pathname);
     }
   }, [pathname]);
 

@@ -15,4 +15,4 @@ jobs:
     steps:
       - name: Ping live app homepage (touches Supabase public read)
         run: |
-          curl -fsS --max-time 20 -o /dev/null -w "HTTP %{http_code} in %{time_total}s\n" https://robaeya.vercel.app/
+          curl -fsS --retry 2 --retry-delay 5 --max-time 20 -o /dev/null -w "HTTP %{http_code} in %{time_total}s\n" https://robaeya.vercel.app/

@@ -100,7 +100,7 @@ export function MemberRatingsCard({
   };
 
   return (
-    <div className="space-y-5 rounded-3xl border border-amber-200/90 bg-white p-5 shadow-xs sm:p-6">
+    <div className="space-y-5 rounded-3xl border border-amber-200/80 bg-white p-4 shadow-xs sm:p-6">
       <div>
         <div className="flex items-center gap-2">
           <Star className="h-5 w-5 fill-amber-400 text-amber-500" />
@@ -133,7 +133,7 @@ export function MemberRatingsCard({
             return (
               <div
                 key={member.user_id}
-                className="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-4"
+                className="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3 sm:p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">

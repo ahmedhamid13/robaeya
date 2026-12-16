@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Amiri, Cairo } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -102,6 +103,11 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${cairo.variable} ${amiri.variable} antialiased`}
     >
+      <head>
+        <Script id="robaeya-theme-init" strategy="beforeInteractive">
+          {`(function(){try{var t=localStorage.getItem('robaeya_theme');var d=t==='dark'||(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`}
+        </Script>
+      </head>
       <body className="min-h-dvh bg-[#faf8f5] font-sans text-stone-900">
         <AppShell>{children}</AppShell>
         <AnalyticsTracker />
