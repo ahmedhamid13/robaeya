@@ -84,7 +84,7 @@ export function NotificationsClient({
             type="button"
             onClick={() => void markRead()}
             disabled={markingAll}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
           >
             {markingAll ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -120,7 +120,13 @@ export function NotificationsClient({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {!n.is_read && (
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-600" />
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-600"
+                        />
+                        <span className="sr-only">إشعار غير مقروء</span>
+                      </>
                     )}
                     <h3 className="text-sm font-extrabold text-emerald-950">
                       {n.title}
@@ -128,7 +134,7 @@ export function NotificationsClient({
                   </div>
                   <span
                     suppressHydrationWarning
-                    className="shrink-0 text-[11px] text-stone-400"
+                    className="shrink-0 text-[11px] text-stone-500"
                   >
                     {formatRelativeTime(n.created_at)}
                   </span>
@@ -151,14 +157,16 @@ export function NotificationsClient({
                 {cardContent}
               </Link>
             ) : (
-              <div
+              <button
                 key={n.id}
+                type="button"
                 onClick={() => {
                   if (!n.is_read) void markRead(n.id);
                 }}
+                className="block w-full text-right"
               >
                 {cardContent}
-              </div>
+              </button>
             );
           })}
         </div>

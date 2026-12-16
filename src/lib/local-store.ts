@@ -704,7 +704,7 @@ export function localGetActiveGroups(
         isGroupDateActive(g.event_date, g.status, g.prayer_time)
     )
     .sort((a, b) => a.event_date.localeCompare(b.event_date))
-    .slice(0, 3)
+    .slice(0, 6)
     .map((g) => ({
       id: g.id,
       event_date: g.event_date,
@@ -919,14 +919,8 @@ export function localSubmitMemberRating(
   if (group.visibility === "solo") {
     throw new Error("لا يوجد تقييم للرباعيات الفردية.");
   }
-  if (group.status === "cancelled") {
-    throw new Error("لا يمكن التقييم في مجموعة ملغاة.");
-  }
-  const finished =
-    group.status === "completed" ||
-    (group.status === "active" && group.event_date < getCairoTodayISO());
-  if (!finished) {
-    throw new Error("يمكن تقييم الأعضاء بعد انتهاء المجموعة أو إتمامها فقط.");
+  if (group.status !== "completed") {
+    throw new Error("يمكن تقييم الأعضاء بعد تأكيد إتمام المجموعة فقط.");
   }
 
   if (!db.members.some((m) => m.group_id === groupId && m.user_id === raterId)) {
@@ -1133,7 +1127,7 @@ export function localCreateGroup(
     db,
     userId,
     input.event_date,
-    activeGroups.length + 1
+    upcomingActiveCount + 1
   );
   writeDb(db);
   return newGroup;
@@ -1180,12 +1174,15 @@ export function localJoinGroup(
   }
 
   const activeGroups = localGetActiveGroups(userId);
+  const upcomingActiveCount = activeGroups.filter((g) =>
+    isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+  ).length;
   if (activeGroups.some((g) => g.event_date === target.event_date)) {
     throw new Error(
       "أنت بالفعل عضو في مجموعة نشطة أخرى في نفس اليوم. يمكنك الانضمام لمجموعة في يوم مختلف."
     );
   }
-  if (activeGroups.length >= 3) {
+  if (upcomingActiveCount >= 3) {
     throw new Error(
       "وصلت للحد الأقصى وهو ٣ مجموعات نشطة في أيام مختلفة."
     );
@@ -1441,11 +1438,17 @@ export function localUpdateGroup(
   if (group.creator_id !== userId) {
     throw new Error("منشئ المجموعة فقط يمكنه تعديل بياناتها.");
   }
-  if (!isGroupDateActive(group.event_date, group.status)) {
+  if (group.status !== "active") {
     throw new Error("لا يمكن تعديل مجموعة منتهية أو ملغاة.");
+  }
+  if (!isGroupOpenForJoining(group.event_date, group.prayer_time, group.status)) {
+    throw new Error("بدأ موعد المجموعة بالفعل ولا يمكن تعديل بياناتها.");
   }
   if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
     throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
+  }
+  if (!isGroupOpenForJoining(group.event_date, input.prayer_time, "active")) {
+    throw new Error("فات موعد هذه الصلاة اليوم. اختر وقت صلاة قادم.");
   }
 
   if (group.visibility === "solo") {
@@ -1541,6 +1544,13 @@ export function localCompleteGroup(userId: string, groupId: string): number {
   }
 
   group.status = "completed";
+  const nowIso = new Date().toISOString();
+  for (const r of db.joinRequests ?? []) {
+    if (r.group_id === groupId && r.status === "pending") {
+      r.status = "cancelled";
+      r.responded_at = nowIso;
+    }
+  }
   let updated = 0;
 
   // Increment trust score (+1) and notify members ONLY for group Roba'eyas (not solo)
@@ -1588,6 +1598,12 @@ export function localLeaveOrCancelGroup(userId: string, groupId: string) {
     group.status = "cancelled";
     db.notifications = db.notifications ?? [];
     const now = new Date().toISOString();
+    for (const r of db.joinRequests ?? []) {
+      if (r.group_id === groupId && r.status === "pending") {
+        r.status = "cancelled";
+        r.responded_at = now;
+      }
+    }
     const otherMembers = db.members.filter(
       (m) => m.group_id === groupId && m.user_id !== userId
     );
@@ -1605,6 +1621,12 @@ export function localLeaveOrCancelGroup(userId: string, groupId: string) {
     writeDb(db);
     return "cancelled";
   } else {
+    if (
+      group.status !== "active" ||
+      !isGroupOpenForJoining(group.event_date, group.prayer_time, group.status)
+    ) {
+      throw new Error("بدأ موعد المجموعة بالفعل ولا يمكن مغادرتها الآن.");
+    }
     db.members = db.members.filter(
       (m) => !(m.group_id === groupId && m.user_id === userId)
     );
@@ -1639,7 +1661,7 @@ export function localMarkNotificationsRead(
 export function localAddComment(userId: string, groupId: string, body: string) {
   const db = readDb();
   const group = db.groups.find((g) => g.id === groupId);
-  if (!group || !isGroupDateActive(group.event_date, group.status)) {
+  if (!group || !isGroupDateActive(group.event_date, group.status, group.prayer_time)) {
     throw new Error("لا يمكن إضافة تعليق لمجموعة غير نشطة.");
   }
   const isMember = db.members.some(

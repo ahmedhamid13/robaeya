@@ -68,7 +68,6 @@ import {
   formatPrayerTime,
   formatRatingSummary,
   formatRelativeTime,
-  getCairoTodayISO,
   getGroupLifecycleInfo,
   translateError,
 } from "@/lib/format";
@@ -285,10 +284,7 @@ export function GroupDetailClient({
   const isUpcoming = lifecycle.phase === "upcoming";
   const isAwaitingClose = lifecycle.phase === "awaiting_close";
   const isActive = isUpcoming || isAwaitingClose;
-  const isFinishedForRating =
-    !isSolo &&
-    (group.status === "completed" ||
-      (group.status === "active" && group.event_date < getCairoTodayISO()));
+  const isFinishedForRating = !isSolo && group.status === "completed";
   const isMember = Boolean(
     currentUserId && members.some((m) => m.user_id === currentUserId)
   );
@@ -684,7 +680,7 @@ export function GroupDetailClient({
                   ? "رباعية نشطة"
                   : "مجموعة نشطة"
                 : isAwaitingClose
-                  ? `بدأت — بانتظار الإغلاق (${lifecycle.hoursRemainingToClose} س)`
+                  ? <span suppressHydrationWarning>بدأت — بانتظار الإغلاق ({lifecycle.hoursRemainingToClose} س)</span>
                   : group.status === "completed"
                     ? "مكتملة بحمد الله ✓"
                     : lifecycle.phase === "cancelled"
@@ -740,7 +736,7 @@ export function GroupDetailClient({
               <span>{formatArabicDate(group.event_date)}</span>
             </span>
 
-            {isActive && (
+            {isUpcoming && (
               <button
                 type="button"
                 onClick={handleDownloadCalendar}
@@ -873,24 +869,33 @@ export function GroupDetailClient({
 
           {/* 48-hour closing reminder banner for creator once group start time passes */}
           {isAwaitingClose && isCreator && (
-            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950">
+            <div
+              role="status"
+              className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950"
+            >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
-                <Clock className="h-5 w-5" />
+                <Clock aria-hidden="true" className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-extrabold">
-                  مرّ موعد المجموعة — بانتظار تأكيد الإغلاق خلال{" "}
-                  {lifecycle.hoursRemainingToClose} ساعة
+                <p suppressHydrationWarning className="text-sm font-extrabold">
+                  {isSolo
+                    ? `مرّ موعد رباعيتك — بانتظار تأكيد الإغلاق خلال ${lifecycle.hoursRemainingToClose} ساعة`
+                    : `مرّ موعد المجموعة — بانتظار تأكيد الإغلاق خلال ${lifecycle.hoursRemainingToClose} ساعة`}
                 </p>
                 <p className="mt-0.5 text-xs leading-5 text-amber-800">
-                  بمجرد إتمام الأعمال اضغط «تم إتمام الرباعية ✓» أدناه لتُحتسب في رصيد الأعضاء. إذا لم تُغلق خلال ٤٨ ساعة من موعدها ستُلغى تلقائياً دون احتساب.
+                  {isSolo
+                    ? "بمجرد إتمام الأعمال اضغط «تم إتمام الرباعية ✓» أدناه لتسجيلها كمكتملة. إذا لم تُغلق خلال ٤٨ ساعة من موعدها ستُلغى تلقائياً."
+                    : "بمجرد إتمام الأعمال اضغط «تم إتمام الرباعية ✓» أدناه لتُحتسب في رصيد الأعضاء. إذا لم تُغلق خلال ٤٨ ساعة من موعدها ستُلغى تلقائياً دون احتساب."}
                 </p>
               </div>
             </div>
           )}
 
           {isAwaitingClose && !isMember && (
-            <div className="mt-5 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-xs font-bold text-stone-700">
+            <div
+              role="status"
+              className="mt-5 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-xs font-bold text-stone-700"
+            >
               بدأ موعد هذه المجموعة بالفعل — لم يعد متاحاً الانضمام إليها.
             </div>
           )}
@@ -960,7 +965,7 @@ export function GroupDetailClient({
                 </div>
               )}
 
-            {isActive && !isMember && sameDayOtherGroup && (
+            {isUpcoming && !isMember && sameDayOtherGroup && (
               <div className="flex flex-1 flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
                 <span>
                   أنت بالفعل عضو في مجموعة نشطة أخرى في نفس هذا اليوم.
@@ -974,7 +979,7 @@ export function GroupDetailClient({
               </div>
             )}
 
-            {isActive && !isMember && !sameDayOtherGroup && reachedMaxThree && (
+            {isUpcoming && !isMember && !sameDayOtherGroup && reachedMaxThree && (
               <div className="flex flex-1 flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
                 <span>
                   وصلت للحد الأقصى (٣ مجموعات نشطة في أيام مختلفة).
@@ -988,7 +993,7 @@ export function GroupDetailClient({
               </div>
             )}
 
-            {isActive && !isMember && isFull && (
+            {isUpcoming && !isMember && isFull && (
               <div className="flex-1 rounded-xl bg-stone-100 px-4 py-3 text-center text-xs font-bold text-stone-600">
                 اكتمل عدد أفراد هذه المجموعة ({group.max_members} / {group.max_members})
               </div>
@@ -1009,7 +1014,7 @@ export function GroupDetailClient({
               </button>
             )}
 
-            {isActive && isCreator && (
+            {isUpcoming && isCreator && (
               <button
                 type="button"
                 onClick={handleOpenEdit}
@@ -1021,7 +1026,7 @@ export function GroupDetailClient({
               </button>
             )}
 
-            {isActive && isMember && (
+            {((isActive && isCreator) || (isUpcoming && isMember && !isCreator)) && (
               <button
                 type="button"
                 onClick={() => setConfirmLeaveOpen(true)}
@@ -1045,8 +1050,8 @@ export function GroupDetailClient({
           </div>
         </div>
 
-        {/* Pending Join Requests Card (Creator only, Group approval mode) */}
-        {isActive && isCreator && !isSolo && pendingRequests.length > 0 && (
+        {/* Pending Join Requests Card (Creator only, Group approval mode, before start time) */}
+        {isUpcoming && isCreator && !isSolo && pendingRequests.length > 0 && (
           <div className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 shadow-xs sm:p-6">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

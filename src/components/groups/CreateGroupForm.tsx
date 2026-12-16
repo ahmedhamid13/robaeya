@@ -31,6 +31,7 @@ import {
   formatPrayerTime,
   getCairoDateOffsetISO,
   getCairoTodayISO,
+  isGroupOpenForJoining,
   translateError,
 } from "@/lib/format";
 
@@ -58,29 +59,37 @@ export function CreateGroupForm({
 }) {
   const router = useRouter();
   const todayISO = getCairoTodayISO();
-  const bookedSet = useMemo(() => new Set(bookedDates), [bookedDates]);
+  const bookedSet = new Set(bookedDates);
   const upcomingFastingDays = useMemo(() => getUpcomingFastingDays(5), []);
+  const todayHasOpenPrayer = isGroupOpenForJoining(todayISO, "asr", "active");
 
-  // Default to valid initialDate, otherwise today if not booked, otherwise next available day
-  const getInitialDate = () => {
+  // Default to valid initialDate, otherwise today (if Asr hasn't passed) or next available day
+  const resolvedInitialDate = (() => {
     if (
       initialDate &&
       /^\d{4}-\d{2}-\d{2}$/.test(initialDate) &&
       initialDate >= todayISO &&
+      !(initialDate === todayISO && !todayHasOpenPrayer) &&
       !bookedSet.has(initialDate)
     ) {
       return initialDate;
     }
-    for (let offset = 0; offset < 14; offset++) {
+    const startOffset = todayHasOpenPrayer ? 0 : 1;
+    for (let offset = startOffset; offset < 14; offset++) {
       const iso = getCairoDateOffsetISO(offset);
       if (!bookedSet.has(iso)) return iso;
     }
-    return todayISO;
-  };
+    return todayHasOpenPrayer ? todayISO : getCairoDateOffsetISO(1);
+  })();
 
   const [mode, setMode] = useState<"group" | "solo">("group");
-  const [eventDate, setEventDate] = useState(getInitialDate);
-  const [prayerTime, setPrayerTime] = useState<PrayerTime>("dhuhr");
+  const [eventDate, setEventDate] = useState(resolvedInitialDate);
+  const [prayerTime, setPrayerTime] = useState<PrayerTime>(
+    resolvedInitialDate === todayISO &&
+      !isGroupOpenForJoining(todayISO, "dhuhr", "active")
+      ? "asr"
+      : "dhuhr"
+  );
   const [selectedMosque, setSelectedMosque] = useState<MosqueOption | null>(
     null
   );
@@ -110,6 +119,11 @@ export function CreateGroupForm({
       setError(
         "لديك مجموعة نشطة بالفعل في هذا اليوم. اختر يوماً آخر غير محجوز."
       );
+      return;
+    }
+
+    if (!isGroupOpenForJoining(eventDate, prayerTime, "active")) {
+      setError("فات موعد هذه الصلاة اليوم. اختر صلاة العصر أو يوماً قادماً.");
       return;
     }
 
@@ -374,20 +388,40 @@ export function CreateGroupForm({
                 { value: "dhuhr", label: "☀️ صلاة الظهر" },
                 { value: "asr", label: "🌇 صلاة العصر" },
               ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setPrayerTime(opt.value)}
-                className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-sm font-bold transition ${
-                  prayerTime === opt.value
-                    ? "border-emerald-800 bg-emerald-800 text-white shadow-xs"
-                    : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map((opt) => {
+              const isPastPrayer = !isGroupOpenForJoining(
+                eventDate,
+                opt.value,
+                "active"
+              );
+              const isSelected = !isPastPrayer && prayerTime === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isPastPrayer}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setPrayerTime(opt.value);
+                    setError(null);
+                  }}
+                  className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-3 py-2 text-sm font-bold transition ${
+                    isPastPrayer
+                      ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-500"
+                      : isSelected
+                        ? "border-emerald-800 bg-emerald-800 text-white shadow-xs"
+                        : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  {isPastPrayer && (
+                    <span className="text-[10px] font-semibold">
+                      فات موعدها اليوم
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

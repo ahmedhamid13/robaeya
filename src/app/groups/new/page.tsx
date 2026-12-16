@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertCircle } from "lucide-react";
-import { getCairoDateOffsetISO, getCairoTodayISO } from "@/lib/format";
+import {
+  getCairoDateOffsetISO,
+  getCairoTodayISO,
+  isGroupOpenForJoining,
+} from "@/lib/format";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetActiveGroups } from "@/lib/local-store";
@@ -70,6 +74,9 @@ export default async function NewGroupPage({
   }
 
   const bookedDates = activeGroups.map((g) => g.event_date);
+  const upcomingActiveCount = activeGroups.filter((g) =>
+    isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+  ).length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6 md:py-10">
@@ -82,7 +89,7 @@ export default async function NewGroupPage({
         </p>
       </div>
 
-      {activeGroups.length >= 3 ? (
+      {upcomingActiveCount >= 3 ? (
         <div className="flex flex-col items-center rounded-3xl border border-amber-200 bg-amber-50/80 px-6 py-12 text-center">
           <AlertCircle className="h-10 w-10 text-amber-600" />
           <h2 className="mt-3 text-lg font-extrabold text-stone-900">

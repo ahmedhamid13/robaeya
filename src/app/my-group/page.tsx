@@ -94,19 +94,23 @@ export default async function MyGroupPage() {
       );
   }
 
+  const upcomingCount = activeGroups.filter(
+    (g) => getGroupLifecycleInfo(g.event_date, g.prayer_time, "active").phase === "upcoming"
+  ).length;
+
   return (
     <div className="mx-auto max-w-4xl space-y-7 px-4 py-8 sm:px-6 md:py-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-            رباعياتي النشطة ({activeGroups.length} / 3)
+            رباعياتي النشطة ({upcomingCount} / 3)
           </h1>
           <p className="mt-1 text-sm text-stone-500">
             يمكنك تسجيل رباعية واحدة في كل يوم (فردية أو ضمن مجموعة)، بحد أقصى ٣ رباعيات نشطة في أيام مختلفة
           </p>
         </div>
 
-        {activeGroups.length > 0 && activeGroups.length < 3 && (
+        {activeGroups.length > 0 && upcomingCount < 3 && (
           <Link
             href="/groups/new"
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-900"
@@ -164,8 +168,8 @@ export default async function MyGroupPage() {
               <div className="space-y-3">
                 {isAwaitingClose && (
                   <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold text-amber-900">
-                    <Hourglass className="h-3.5 w-3.5 text-amber-600" />
-                    <span>
+                    <Hourglass aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <span suppressHydrationWarning>
                       بانتظار الإغلاق (متبقي {lifecycle.hoursRemainingToClose} ساعة)
                     </span>
                   </div>

@@ -75,14 +75,13 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
       supabase
         .from("groups")
         .select(
-          "id, mosque_name, mosque_address, event_date, prayer_time, max_members, join_mode",
-          { count: "exact" }
+          "id, mosque_name, mosque_address, event_date, prayer_time, max_members, join_mode"
         )
         .eq("visibility", "public")
         .eq("status", "active")
         .gte("event_date", todayIso)
         .order("event_date", { ascending: true })
-        .limit(3),
+        .limit(20),
       supabase
         .from("groups")
         .select("id", { head: true, count: "exact" })
@@ -90,7 +89,7 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
         .eq("status", "completed"),
     ]);
 
-    const upcomingGroups: PublicGroupPreview[] = (upcomingRes.data ?? [])
+    const openUpcomingAll: PublicGroupPreview[] = (upcomingRes.data ?? [])
       .map((g) => ({
         id: String(g.id),
         mosque_name: String(g.mosque_name),
@@ -100,13 +99,10 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
         max_members: Number(g.max_members) || 5,
         join_mode: (g.join_mode === "approval" ? "approval" : "instant") as JoinMode,
       }))
-      .filter((g) => isGroupOpenForJoining(g.event_date, g.prayer_time, "active"))
-      .slice(0, 3);
+      .filter((g) => isGroupOpenForJoining(g.event_date, g.prayer_time, "active"));
 
-    const activeOpenGroupsCount =
-      typeof upcomingRes.count === "number"
-        ? upcomingRes.count
-        : upcomingGroups.length;
+    const upcomingGroups = openUpcomingAll.slice(0, 3);
+    const activeOpenGroupsCount = openUpcomingAll.length;
     const completedGroupsCount =
       typeof completedCountRes.count === "number" ? completedCountRes.count : 0;
 

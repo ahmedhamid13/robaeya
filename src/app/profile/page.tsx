@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getUpcomingFastingDays } from "@/lib/fasting-days";
-import { formatCompletedScore, formatRatingSummary } from "@/lib/format";
+import {
+  formatCompletedScore,
+  formatRatingSummary,
+  isGroupOpenForJoining,
+} from "@/lib/format";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetActiveGroups } from "@/lib/local-store";
 import { MILESTONES, getMilestoneProgress } from "@/lib/milestones";
@@ -50,7 +54,9 @@ export default async function ProfilePage() {
     completedCount = localUser.completed_count ?? 0;
     ratingSum = localUser.rating_sum ?? 0;
     ratingCount = localUser.rating_count ?? 0;
-    activeGroupCount = localGetActiveGroups(localUser.id).length;
+    activeGroupCount = localGetActiveGroups(localUser.id).filter((g) =>
+      isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+    ).length;
   } else {
     const supabase = await createClient();
     const {
@@ -83,7 +89,9 @@ export default async function ProfilePage() {
     completedCount = Number(profile?.completed_count ?? 0);
     ratingSum = Number(profile?.rating_sum ?? 0);
     ratingCount = Number(profile?.rating_count ?? 0);
-    activeGroupCount = ((activeData as ActiveGroupSummary[] | null) ?? []).length;
+    activeGroupCount = ((activeData as ActiveGroupSummary[] | null) ?? []).filter(
+      (g) => isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+    ).length;
   }
 
   const ratingSummary = formatRatingSummary(ratingSum, ratingCount);
