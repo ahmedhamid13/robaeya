@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { unstable_cache } from "next/cache";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getCairoTodayISO, isGroupOpenForJoining } from "@/lib/format";
 import { localGetNearbyGroups } from "@/lib/local-store";
-import { createClient } from "@/lib/supabase/server";
 import type { JoinMode, PrayerTime } from "@/types/database";
 
 export interface PublicGroupPreview {
@@ -68,8 +69,27 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
       };
     }
 
+    return await getCachedSupabaseCommunityData();
+  } catch {
+    return EMPTY_COMMUNITY_DATA;
+  }
+}
+
+const getCachedSupabaseCommunityData = unstable_cache(
+  async (): Promise<HomepageCommunityData> => {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey =
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return EMPTY_COMMUNITY_DATA;
+    }
+
     const todayIso = getCairoTodayISO();
-    const supabase = await createClient();
+    const supabase = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
     const [upcomingRes, completedCountRes] = await Promise.all([
       supabase
@@ -111,7 +131,7 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
       completedGroupsCount,
       upcomingGroups,
     };
-  } catch {
-    return EMPTY_COMMUNITY_DATA;
-  }
-}
+  },
+  ["homepage-community-data"],
+  { revalidate: 60 }
+);

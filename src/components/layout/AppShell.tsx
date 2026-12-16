@@ -63,8 +63,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         const supabase = createClient();
         const {
-          data: { user },
-        } = await supabase.auth.getUser();
+          data: { session },
+        } = await supabase.auth.getSession();
+        const user = session?.user ?? null;
         if (!user || cancelled) {
           if (!cancelled) {
             setIsAuthenticated(false);
@@ -97,8 +98,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     let authSubscription: { unsubscribe: () => void } | null = null;
     if (!IS_LOCAL_MODE) {
       const supabase = createClient();
-      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-        if (cancelled) return;
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (cancelled || event === "INITIAL_SESSION") return;
         setIsAuthenticated(Boolean(session?.user));
         if (session?.user) {
           void loadUnread();
