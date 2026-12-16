@@ -449,11 +449,7 @@ export async function generateStatusCardBlob(
 
   ctx.fillStyle = "rgba(167, 243, 208, 0.72)";
   ctx.font = `600 24px ${sans}`;
-  ctx.fillText(
-    "تطبيق رُبَاعِيَّة — تعاون على البرّ والتقوى",
-    CARD_WIDTH / 2,
-    1768
-  );
+  ctx.fillText("تطبيق رُبَاعِيَّة", CARD_WIDTH / 2, 1768);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

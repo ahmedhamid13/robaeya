@@ -189,7 +189,7 @@ function renderGenericCard() {
           fontWeight: 700,
         }}
       >
-        <span>{rtl("تعاون على البرّ والتقوى")}</span>
+        <span>{rtl("أربع خصال في يوم واحد")}</span>
       </div>
 
       {/* Center hero */}
@@ -356,7 +356,7 @@ function renderPublicGroupCard(group: PublicOgGroup) {
               display: "flex",
             }}
           >
-            {rtl("دعوة لمجموعة أعمال صالحة")}
+            {rtl("دعوة لمجموعة رُبَاعِيَّة")}
           </div>
         </div>
 
