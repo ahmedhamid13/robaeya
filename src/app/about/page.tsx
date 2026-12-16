@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
+import { getSiteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
   title: "عن رُبَاعِيَّة",
@@ -59,9 +60,79 @@ const HIGHLIGHTS = [
   },
 ];
 
+const HOWTO_STEPS = [
+  {
+    name: "اختيار يوم صيام مناسب وتبييت النية",
+    text: "اختر يوماً قريباً (مثل الإثنين أو الخميس أو الأيام البيض ١٣ و١٤ و١٥ هجرياً) وبيّت نية الصيام من الليل.",
+  },
+  {
+    name: "تحديد مسجد لصلاة الجنازة (الظهر أو العصر)",
+    text: "انضم لمجموعة مفتوحة قريبة منك أو أنشئ مجموعة جديدة وحدد المسجد من الخريطة لتجتمعوا فيه لصلاة الجنازة.",
+  },
+  {
+    name: "إطعام مسكين في نفس اليوم",
+    text: "اتفق مع مجموعتك عبر الوصف والتعليقات على توزيع وجبات أو إطعام محتاج قبل أو بعد الصلاة في نفس اليوم.",
+  },
+  {
+    name: "عيادة مريض والدعاء له",
+    text: "اختم يومك بزيارة مريض قريب أو في مستشفى مجاور لإدخال السرور على قلبه والدعاء له بالشفاء.",
+  },
+];
+
+const ABOUT_FAQS = [
+  {
+    q: "كيف أطبّق حديث من أصبح منكم اليوم صائماً في يوم واحد؟",
+    a: "تبدأ بتبييت نية الصيام من الليل، ثم تختار مسجداً تُصلى فيه الجنازات غالباً بعد الظهر أو العصر، وتُطعم مسكيناً في نفس اليوم، وتزور مريضاً وتدعو له. تطبيق رُبَاعِيَّة يجمع هذه الخطوات في خطة منظمة مع مجموعة صغيرة (حتى ٥ أفراد) أو بشكل فردي.",
+  },
+  {
+    q: "هل تطبيق رُبَاعِيَّة مجاني ومتاح في كل الدول العربية؟",
+    a: "نعم، التطبيق مجاني بالكامل بدون إعلانات، ويدعم البحث عن المساجد والمجموعات في جميع الدول العربية على الموبايل (Android و iOS) والكمبيوتر.",
+  },
+  {
+    q: "ما أفضل أيام الأسبوع لعمل الرباعية؟",
+    a: "الإثنين والخميس والأيام البيض (١٣، ١٤، ١٥ من كل شهر هجري) هي الأنسب لأنها أيام صيام مستحبة، ويقترحها التطبيق تلقائياً عند إنشاء مجموعة جديدة.",
+  },
+];
+
 export default function AboutPage() {
+  const siteUrl = getSiteUrl();
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "HowTo",
+        name: "كيف تطبّق حديث الرباعية (حديث أبي بكر الصديق) في يوم واحد",
+        description:
+          "خطوات عملية لإتمام الصيام واتباع الجنازة وإطعام المسكين وعيادة المريض في يوم واحد عبر تطبيق رُبَاعِيَّة.",
+        totalTime: "P1D",
+        step: HOWTO_STEPS.map((s, i) => ({
+          "@type": "HowToStep",
+          position: i + 1,
+          name: s.name,
+          text: s.text,
+          url: `${siteUrl}/about#step-${i + 1}`,
+        })),
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: ABOUT_FAQS.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.a,
+          },
+        })),
+      },
+    ],
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-8 sm:px-6 md:py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       <Link
         href="/"
         className="inline-flex items-center gap-1.5 text-sm font-bold text-stone-600 transition hover:text-emerald-800"
@@ -122,6 +193,56 @@ export default function AboutPage() {
                 {title}
               </h3>
               <p className="mt-1.5 text-xs leading-6 text-stone-600">{desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Practical Step-by-Step Guide (HowTo for Search & AI Overviews) */}
+      <section className="space-y-4">
+        <h2 className="text-xl font-extrabold text-emerald-950">
+          دليل تطبيق الرباعية في يوم واحد (٤ خطوات)
+        </h2>
+        <ol className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {HOWTO_STEPS.map((step, idx) => (
+            <li
+              key={step.name}
+              id={`step-${idx + 1}`}
+              className="flex items-start gap-3 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-xs font-extrabold text-white">
+                {idx + 1}
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-emerald-950">
+                  {step.name}
+                </h3>
+                <p className="mt-1 text-xs leading-6 text-stone-600">
+                  {step.text}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Practical FAQ */}
+      <section className="space-y-3">
+        <h2 className="text-xl font-extrabold text-emerald-950">
+          أسئلة شائعة حول رُبَاعِيَّة
+        </h2>
+        <div className="space-y-2.5">
+          {ABOUT_FAQS.map((item) => (
+            <div
+              key={item.q}
+              className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-xs"
+            >
+              <h3 className="text-sm font-extrabold text-emerald-950">
+                {item.q}
+              </h3>
+              <p className="mt-1.5 text-xs leading-6 text-stone-600">
+                {item.a}
+              </p>
             </div>
           ))}
         </div>

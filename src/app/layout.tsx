@@ -65,14 +65,12 @@ export const metadata: Metadata = {
     title: "رُبَاعِيَّة",
     description:
       "مجموعات صغيرة (حتى ٥ أفراد) تجتمع في يوم واحد لإتمام الصيام واتباع جنازة وإطعام مسكين وعيادة مريض.",
-    images: [{ url: "/icons/icon-512x512.png", width: 512, height: 512, alt: "شعار تطبيق رباعية" }],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "رُبَاعِيَّة",
     description:
       "مجموعات صغيرة (حتى ٥ أفراد) تجتمع في يوم واحد لإتمام الصيام واتباع جنازة وإطعام مسكين وعيادة مريض.",
-    images: ["/icons/icon-512x512.png"],
   },
   appleWebApp: {
     capable: true,

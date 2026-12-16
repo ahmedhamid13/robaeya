@@ -30,7 +30,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (request.nextUrl.pathname.endsWith("/opengraph-image")) {
+  if (
+    request.nextUrl.pathname.endsWith("/opengraph-image") ||
+    request.nextUrl.pathname === "/llms.txt"
+  ) {
     return NextResponse.next();
   }
 
