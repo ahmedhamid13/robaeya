@@ -69,7 +69,7 @@ import {
   formatRatingSummary,
   formatRelativeTime,
   getCairoTodayISO,
-  isGroupDateActive,
+  getGroupLifecycleInfo,
   translateError,
 } from "@/lib/format";
 import {
@@ -277,7 +277,14 @@ export function GroupDetailClient({
   const isSolo = group.visibility === "solo";
   const isApprovalMode =
     group.visibility === "public" && group.join_mode === "approval";
-  const isActive = isGroupDateActive(group.event_date, group.status);
+  const lifecycle = getGroupLifecycleInfo(
+    group.event_date,
+    group.prayer_time,
+    group.status
+  );
+  const isUpcoming = lifecycle.phase === "upcoming";
+  const isAwaitingClose = lifecycle.phase === "awaiting_close";
+  const isActive = isUpcoming || isAwaitingClose;
   const isFinishedForRating =
     !isSolo &&
     (group.status === "completed" ||
@@ -597,7 +604,7 @@ export function GroupDetailClient({
   };
 
   const canShareGroup =
-    isActive && !isSolo && (group.visibility === "public" || isMember);
+    isUpcoming && !isSolo && (group.visibility === "public" || isMember);
   const includeInviteInShare =
     group.visibility === "private" && isMember && Boolean(group.invite_code);
 
@@ -661,24 +668,28 @@ export function GroupDetailClient({
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span
               className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                isActive
+                isUpcoming
                   ? "bg-emerald-100 text-emerald-900"
-                  : group.status === "completed"
+                  : isAwaitingClose
                     ? "bg-amber-100 text-amber-900"
-                    : group.status === "cancelled"
-                      ? "bg-red-100 text-red-800"
-                      : "bg-stone-200 text-stone-700"
+                    : group.status === "completed"
+                      ? "bg-amber-100 text-amber-900"
+                      : lifecycle.phase === "cancelled"
+                        ? "bg-red-100 text-red-800"
+                        : "bg-stone-200 text-stone-700"
               }`}
             >
-              {isActive
+              {isUpcoming
                 ? isSolo
                   ? "رباعية نشطة"
                   : "مجموعة نشطة"
-                : group.status === "completed"
-                  ? "مكتملة بحمد الله ✓"
-                  : group.status === "cancelled"
-                    ? "ملغاة"
-                    : "منتهية"}
+                : isAwaitingClose
+                  ? `بدأت — بانتظار الإغلاق (${lifecycle.hoursRemainingToClose} س)`
+                  : group.status === "completed"
+                    ? "مكتملة بحمد الله ✓"
+                    : lifecycle.phase === "cancelled"
+                      ? "ملغاة"
+                      : "منتهية"}
             </span>
 
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
@@ -860,6 +871,30 @@ export function GroupDetailClient({
             </div>
           )}
 
+          {/* 48-hour closing reminder banner for creator once group start time passes */}
+          {isAwaitingClose && isCreator && (
+            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-950">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white">
+                <Clock className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold">
+                  مرّ موعد المجموعة — بانتظار تأكيد الإغلاق خلال{" "}
+                  {lifecycle.hoursRemainingToClose} ساعة
+                </p>
+                <p className="mt-0.5 text-xs leading-5 text-amber-800">
+                  بمجرد إتمام الأعمال اضغط «تم إتمام الرباعية ✓» أدناه لتُحتسب في رصيد الأعضاء. إذا لم تُغلق خلال ٤٨ ساعة من موعدها ستُلغى تلقائياً دون احتساب.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isAwaitingClose && !isMember && (
+            <div className="mt-5 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-xs font-bold text-stone-700">
+              بدأ موعد هذه المجموعة بالفعل — لم يعد متاحاً الانضمام إليها.
+            </div>
+          )}
+
           {/* Action Buttons */}
           {actionError && (
             <div
@@ -871,7 +906,7 @@ export function GroupDetailClient({
           )}
 
           <div className="mt-5 flex flex-col flex-wrap gap-2.5 sm:flex-row">
-            {isActive &&
+            {isUpcoming &&
               !isMember &&
               isApprovalMode &&
               myJoinRequestStatus === "pending" && (
@@ -896,7 +931,7 @@ export function GroupDetailClient({
                 </div>
               )}
 
-            {isActive &&
+            {isUpcoming &&
               !isMember &&
               !isFull &&
               !blockedFromJoining &&

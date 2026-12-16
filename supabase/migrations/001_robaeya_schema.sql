@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS public.groups (
   invite_code text UNIQUE,
   description text CHECK (description IS NULL OR char_length(description) <= 1000),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
+  close_reminder_sent_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT groups_visibility_members_check CHECK (
     (visibility = 'solo' AND max_members = 1 AND invite_code IS NULL)

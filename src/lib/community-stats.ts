@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
-import { getCairoTodayISO } from "@/lib/format";
+import { getCairoTodayISO, isGroupOpenForJoining } from "@/lib/format";
 import { localGetNearbyGroups } from "@/lib/local-store";
 import { createClient } from "@/lib/supabase/server";
 import type { JoinMode, PrayerTime } from "@/types/database";
@@ -90,17 +90,18 @@ export async function getHomepageCommunityData(): Promise<HomepageCommunityData>
         .eq("status", "completed"),
     ]);
 
-    const upcomingGroups: PublicGroupPreview[] = (upcomingRes.data ?? []).map(
-      (g) => ({
+    const upcomingGroups: PublicGroupPreview[] = (upcomingRes.data ?? [])
+      .map((g) => ({
         id: String(g.id),
         mosque_name: String(g.mosque_name),
         mosque_address: g.mosque_address ? String(g.mosque_address) : null,
         event_date: String(g.event_date),
-        prayer_time: g.prayer_time === "asr" ? "asr" : "dhuhr",
+        prayer_time: (g.prayer_time === "asr" ? "asr" : "dhuhr") as PrayerTime,
         max_members: Number(g.max_members) || 5,
-        join_mode: g.join_mode === "approval" ? "approval" : "instant",
-      })
-    );
+        join_mode: (g.join_mode === "approval" ? "approval" : "instant") as JoinMode,
+      }))
+      .filter((g) => isGroupOpenForJoining(g.event_date, g.prayer_time, "active"))
+      .slice(0, 3);
 
     const activeOpenGroupsCount =
       typeof upcomingRes.count === "number"

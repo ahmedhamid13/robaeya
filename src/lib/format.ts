@@ -76,8 +76,147 @@ export function sanitizeNextPath(
   return fallback;
 }
 
-export function isGroupDateActive(eventDate: string, status: string): boolean {
-  return status === "active" && eventDate >= getCairoTodayISO();
+export const GROUP_CLOSE_GRACE_HOURS = 48;
+const GROUP_CLOSE_GRACE_MS = GROUP_CLOSE_GRACE_HOURS * 60 * 60 * 1000;
+
+const cairoPartsFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * Returns the exact UTC timestamp (ms) when a Robaeya group starts in Africa/Cairo:
+ * - Dhuhr: 12:00 Africa/Cairo
+ * - Asr:   15:30 Africa/Cairo
+ * DST-aware without external libraries.
+ */
+export function getGroupStartTimestampMs(
+  eventDate: string,
+  prayerTime: PrayerTime
+): number {
+  const [y, m, d] = eventDate.split("-").map(Number);
+  if (!y || !m || !d) return 0;
+  const targetHour = prayerTime === "asr" ? 15 : 12;
+  const targetMinute = prayerTime === "asr" ? 30 : 0;
+
+  const guessUtcMs = Date.UTC(y, m - 1, d, targetHour, targetMinute, 0);
+  const parts = cairoPartsFormatter.formatToParts(new Date(guessUtcMs));
+  const getNum = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const cairoWallAsUtcMs = Date.UTC(
+    getNum("year"),
+    getNum("month") - 1,
+    getNum("day"),
+    getNum("hour") % 24,
+    getNum("minute"),
+    getNum("second")
+  );
+  const offsetMs = cairoWallAsUtcMs - guessUtcMs;
+  return guessUtcMs - offsetMs;
+}
+
+export type GroupLifecyclePhase =
+  | "upcoming"
+  | "awaiting_close"
+  | "completed"
+  | "cancelled";
+
+export interface GroupLifecycleInfo {
+  phase: GroupLifecyclePhase;
+  startAtMs: number;
+  closeDeadlineMs: number;
+  hoursRemainingToClose: number;
+}
+
+/**
+ * Computes the time-based lifecycle phase of a Robaeya group:
+ * - `upcoming`: status === 'active' && now < start_at (open for joining)
+ * - `awaiting_close`: status === 'active' && start_at <= now < start_at + 48h (joining closed, creator must close)
+ * - `completed`: status === 'completed'
+ * - `cancelled`: status === 'cancelled' OR (status === 'active' && now >= start_at + 48h)
+ */
+export function getGroupLifecycleInfo(
+  eventDate: string,
+  prayerTime: PrayerTime,
+  status: string,
+  nowMs = Date.now()
+): GroupLifecycleInfo {
+  const startAtMs = getGroupStartTimestampMs(eventDate, prayerTime);
+  const closeDeadlineMs = startAtMs + GROUP_CLOSE_GRACE_MS;
+
+  if (status === "completed") {
+    return {
+      phase: "completed",
+      startAtMs,
+      closeDeadlineMs,
+      hoursRemainingToClose: 0,
+    };
+  }
+  if (status === "cancelled" || startAtMs <= 0) {
+    return {
+      phase: "cancelled",
+      startAtMs,
+      closeDeadlineMs,
+      hoursRemainingToClose: 0,
+    };
+  }
+  if (nowMs < startAtMs) {
+    return {
+      phase: "upcoming",
+      startAtMs,
+      closeDeadlineMs,
+      hoursRemainingToClose: GROUP_CLOSE_GRACE_HOURS,
+    };
+  }
+  if (nowMs < closeDeadlineMs) {
+    const hoursRemainingToClose = Math.max(
+      1,
+      Math.ceil((closeDeadlineMs - nowMs) / (60 * 60 * 1000))
+    );
+    return {
+      phase: "awaiting_close",
+      startAtMs,
+      closeDeadlineMs,
+      hoursRemainingToClose,
+    };
+  }
+  return {
+    phase: "cancelled",
+    startAtMs,
+    closeDeadlineMs,
+    hoursRemainingToClose: 0,
+  };
+}
+
+export function isGroupOpenForJoining(
+  eventDate: string,
+  prayerTime: PrayerTime,
+  status: string,
+  nowMs = Date.now()
+): boolean {
+  return (
+    getGroupLifecycleInfo(eventDate, prayerTime, status, nowMs).phase ===
+    "upcoming"
+  );
+}
+
+export function isGroupDateActive(
+  eventDate: string,
+  status: string,
+  prayerTime?: PrayerTime
+): boolean {
+  if (status !== "active") return false;
+  if (prayerTime) {
+    const phase = getGroupLifecycleInfo(eventDate, prayerTime, status).phase;
+    return phase === "upcoming" || phase === "awaiting_close";
+  }
+  return eventDate >= getCairoTodayISO();
 }
 
 export function formatArabicDate(isoDate: string): string {

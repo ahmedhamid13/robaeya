@@ -24,7 +24,8 @@ import type { ActiveGroupSummary, MyJoinRequestItem, PrayerTime } from "@/types/
 import {
   formatArabicDate,
   formatPrayerTime,
-  isGroupDateActive,
+  getGroupLifecycleInfo,
+  isGroupOpenForJoining,
 } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -82,7 +83,15 @@ export default async function MyGroupPage() {
             : null,
         };
       })
-      .filter((r) => r.group && isGroupDateActive(r.group.event_date, r.group.status));
+      .filter(
+        (r) =>
+          r.group &&
+          isGroupOpenForJoining(
+            r.group.event_date,
+            r.group.prayer_time,
+            r.group.status
+          )
+      );
   }
 
   return (
@@ -139,13 +148,28 @@ export default async function MyGroupPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {activeGroups.map((g) => (
+          {activeGroups.map((g) => {
+            const lifecycle = getGroupLifecycleInfo(
+              g.event_date,
+              g.prayer_time,
+              "active"
+            );
+            const isAwaitingClose = lifecycle.phase === "awaiting_close";
+            return (
             <Link
               key={g.id}
               href={`/groups/${g.id}`}
               className="group flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
             >
               <div className="space-y-3">
+                {isAwaitingClose && (
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold text-amber-900">
+                    <Hourglass className="h-3.5 w-3.5 text-amber-600" />
+                    <span>
+                      بانتظار الإغلاق (متبقي {lifecycle.hoursRemainingToClose} ساعة)
+                    </span>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
                     <Clock className="h-3 w-3" />
@@ -222,7 +246,8 @@ export default async function MyGroupPage() {
                 </span>
               </div>
             </Link>
-          ))}
+            );
+          })}
         </div>
       )}
 

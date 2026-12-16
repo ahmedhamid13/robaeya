@@ -33,6 +33,7 @@ export interface RobaeyaGroup {
   invite_code: string | null;
   description: string | null;
   status: GroupStatus;
+  close_reminder_sent_at?: string | null;
   created_at: string;
 }
 

@@ -21,8 +21,10 @@ import {
   formatPrayerTime,
   getCairoDateOffsetISO,
   getCairoTodayISO,
+  getGroupLifecycleInfo,
   haversineKm,
   isGroupDateActive,
+  isGroupOpenForJoining,
 } from "@/lib/format";
 import { validateAndFormatMobilePhone } from "@/lib/countries";
 
@@ -316,15 +318,78 @@ function createInitialSeedData(): LocalDatabase {
   return { users, groups, members, comments, notifications: [] };
 }
 
+function syncLocalGroupTimeLifecycle(db: LocalDatabase): boolean {
+  let changed = false;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  db.notifications = db.notifications ?? [];
+  db.joinRequests = db.joinRequests ?? [];
+
+  for (const g of db.groups) {
+    if (g.status !== "active") continue;
+    const info = getGroupLifecycleInfo(
+      g.event_date,
+      g.prayer_time,
+      g.status,
+      nowMs
+    );
+
+    if (info.phase === "cancelled") {
+      g.status = "cancelled";
+      for (const r of db.joinRequests) {
+        if (r.group_id === g.id && r.status === "pending") {
+          r.status = "cancelled";
+          r.responded_at = nowIso;
+        }
+      }
+      db.notifications.push({
+        id: crypto.randomUUID(),
+        user_id: g.creator_id,
+        group_id: g.id,
+        title: `تم إلغاء مجموعة ${g.mosque_name} تلقائياً`,
+        body: "مرّت ٤٨ ساعة على موعد المجموعة دون تأكيد إتمامها، لذلك أُغلقت كملغاة ولن تُحتسب في رصيد الرباعيات.",
+        is_read: false,
+        created_at: nowIso,
+      });
+      changed = true;
+    } else if (info.phase === "awaiting_close" && !g.close_reminder_sent_at) {
+      g.close_reminder_sent_at = nowIso;
+      for (const r of db.joinRequests) {
+        if (r.group_id === g.id && r.status === "pending") {
+          r.status = "cancelled";
+          r.responded_at = nowIso;
+        }
+      }
+      db.notifications.push({
+        id: crypto.randomUUID(),
+        user_id: g.creator_id,
+        group_id: g.id,
+        title: `تذكير بإغلاق مجموعة ${g.mosque_name}`,
+        body: "مرّ موعد مجموعتك. يرجى تأكيد إتمام الرباعية خلال ٤٨ ساعة حتى تُحتسب، وإلا ستُلغى تلقائياً دون احتساب.",
+        is_read: false,
+        created_at: nowIso,
+      });
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
 function readDb(): LocalDatabase {
   if (!fs.existsSync(DATA_FILE)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const seed = createInitialSeedData();
+    syncLocalGroupTimeLifecycle(seed);
     fs.writeFileSync(DATA_FILE, JSON.stringify(seed, null, 2), "utf8");
     return seed;
   }
   const raw = fs.readFileSync(DATA_FILE, "utf8");
-  return JSON.parse(raw) as LocalDatabase;
+  const db = JSON.parse(raw) as LocalDatabase;
+  if (syncLocalGroupTimeLifecycle(db)) {
+    writeDb(db);
+  }
+  return db;
 }
 
 function writeDb(db: LocalDatabase): void {
@@ -635,7 +700,8 @@ export function localGetActiveGroups(
   return db.groups
     .filter(
       (g) =>
-        userMemberships.has(g.id) && isGroupDateActive(g.event_date, g.status)
+        userMemberships.has(g.id) &&
+        isGroupDateActive(g.event_date, g.status, g.prayer_time)
     )
     .sort((a, b) => a.event_date.localeCompare(b.event_date))
     .slice(0, 3)
@@ -666,7 +732,10 @@ export function localGetNearbyGroups(
 
   const results: NearbyGroupItem[] = [];
   for (const g of db.groups) {
-    if (g.visibility !== "public" || !isGroupDateActive(g.event_date, g.status)) {
+    if (
+      g.visibility !== "public" ||
+      !isGroupOpenForJoining(g.event_date, g.prayer_time, g.status)
+    ) {
       continue;
     }
     const memberCount = db.members.filter((m) => m.group_id === g.id).length;
@@ -988,18 +1057,24 @@ export function localCreateGroup(
   }
 
   const activeGroups = localGetActiveGroups(userId);
+  const upcomingActiveCount = activeGroups.filter((g) =>
+    isGroupOpenForJoining(g.event_date, g.prayer_time, "active")
+  ).length;
   if (activeGroups.some((g) => g.event_date === input.event_date)) {
     throw new Error(
       "لديك مجموعة نشطة بالفعل في نفس هذا اليوم. يمكنك اختيار يوم آخر."
     );
   }
-  if (activeGroups.length >= 3) {
+  if (upcomingActiveCount >= 3) {
     throw new Error(
       "وصلت للحد الأقصى وهو ٣ مجموعات نشطة في أيام مختلفة."
     );
   }
   if (input.prayer_time !== "dhuhr" && input.prayer_time !== "asr") {
     throw new Error("ميعاد الصلاة يجب أن يكون الظهر أو العصر فقط.");
+  }
+  if (!isGroupOpenForJoining(input.event_date, input.prayer_time, "active")) {
+    throw new Error("فات موعد هذه الصلاة اليوم. اختر صلاة العصر أو يوماً قادماً.");
   }
   if (
     input.visibility !== "public" &&
@@ -1097,8 +1172,11 @@ export function localJoinGroup(
     return target.id;
   }
 
-  if (!isGroupDateActive(target.event_date, target.status)) {
+  if (target.status !== "active") {
     throw new Error("هذه المجموعة منتهية أو تم إلغاؤها.");
+  }
+  if (!isGroupOpenForJoining(target.event_date, target.prayer_time, target.status)) {
+    throw new Error("بدأ موعد هذه المجموعة بالفعل ولم يعد متاحاً الانضمام إليها.");
   }
 
   const activeGroups = localGetActiveGroups(userId);
@@ -1150,8 +1228,11 @@ export function localRequestJoinGroup(userId: string, groupId: string): string {
   if (group.visibility !== "public" || group.join_mode !== "approval") {
     throw new Error("هذه المجموعة لا تستخدم نظام طلبات الانضمام.");
   }
-  if (!isGroupDateActive(group.event_date, group.status)) {
+  if (group.status !== "active") {
     throw new Error("هذه المجموعة منتهية أو تم إلغاؤها.");
+  }
+  if (!isGroupOpenForJoining(group.event_date, group.prayer_time, group.status)) {
+    throw new Error("بدأ موعد هذه المجموعة بالفعل ولم يعد متاحاً الانضمام إليها.");
   }
   if (db.members.some((m) => m.group_id === groupId && m.user_id === userId)) {
     throw new Error("أنت بالفعل عضو في هذه المجموعة.");
@@ -1247,8 +1328,13 @@ export function localRespondJoinRequest(
   if (!group || group.creator_id !== creatorId) {
     throw new Error("منشئ المجموعة فقط يمكنه قبول أو رفض طلبات الانضمام.");
   }
-  if (!isGroupDateActive(group.event_date, group.status)) {
+  if (group.status !== "active") {
     throw new Error("هذه المجموعة منتهية أو مغلقة.");
+  }
+  if (!isGroupOpenForJoining(group.event_date, group.prayer_time, group.status)) {
+    throw new Error(
+      "بدأ موعد هذه المجموعة بالفعل ولم يعد متاحاً قبول طلبات انضمام جديدة."
+    );
   }
 
   const now = new Date().toISOString();
