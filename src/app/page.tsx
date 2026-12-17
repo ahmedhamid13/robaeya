@@ -14,6 +14,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
+import { PromoVideoCard } from "@/components/home/PromoVideoCard";
 import { getHomepageCommunityData } from "@/lib/community-stats";
 import { getUpcomingFastingDays } from "@/lib/fasting-days";
 import { formatArabicShortDate, formatPrayerTime } from "@/lib/format";
@@ -200,6 +201,9 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      {/* 30-second Animated Promo Video Card (lazy-loaded on play) */}
+      <PromoVideoCard />
 
       {/* Upcoming Recommended Fasting Days Strip */}
       {fastingDays.length > 0 && (
