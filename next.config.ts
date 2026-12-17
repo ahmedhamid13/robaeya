@@ -5,6 +5,11 @@ const withSerwist = withSerwistInit({
   swSrc: "src/sw.ts",
   swDest: "public/sw.js",
   disable: process.env.NODE_ENV === "development",
+  manifestTransforms: [
+    (entries) => ({
+      manifest: entries.filter((e) => !e.url.endsWith(".mp4")),
+    }),
+  ],
 });
 
 const securityHeaders = [

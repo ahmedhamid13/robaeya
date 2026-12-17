@@ -21,6 +21,7 @@ html.dark {
 }
 
 html {
+  background-color: var(--background);
   scroll-behavior: smooth;
   -webkit-tap-highlight-color: transparent;
 }
@@ -57,6 +58,7 @@ html.dark textarea:focus-visible {
 
 /* Subtle Islamic geometric dot backdrop */
 .bg-islamic-pattern {
+  background-color: var(--background);
   background-image: radial-gradient(
     rgba(6, 95, 70, 0.08) 1px,
     transparent 1px
@@ -65,6 +67,7 @@ html.dark textarea:focus-visible {
 }
 
 html.dark .bg-islamic-pattern {
+  background-color: #0c1411;
   background-image: radial-gradient(
     rgba(52, 211, 153, 0.09) 1px,
     transparent 1px

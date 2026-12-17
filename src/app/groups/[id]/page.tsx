@@ -131,48 +131,59 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
     notFound();
   }
 
-  // Only embed `profiles` for authenticated users (anon has no SELECT on public.profiles)
-  const { data: memberRows } = user
-    ? await supabase
-        .from("group_members")
-        .select(
-          "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, avatar_url)"
-        )
-        .eq("group_id", id)
-        .order("joined_at", { ascending: true })
-    : await supabase
-        .from("group_members")
-        .select("group_id, user_id, role, joined_at")
-        .eq("group_id", id)
-        .order("joined_at", { ascending: true });
+  // Only embed `profiles` for authenticated users (anon has no SELECT on public.profiles
+  // and only needs member count — never serialize raw member UUIDs to unauthenticated guests)
+  let members: GroupMemberWithProfile[] = [];
+  if (user) {
+    const { data: memberRows } = await supabase
+      .from("group_members")
+      .select(
+        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, avatar_url)"
+      )
+      .eq("group_id", id)
+      .order("joined_at", { ascending: true });
+
+    members = (memberRows ?? []).map((row) => {
+      const rawProfile = Array.isArray(row.profile)
+        ? (row.profile[0] ?? null)
+        : (row.profile ?? null);
+      return {
+        group_id: row.group_id as string,
+        user_id: row.user_id as string,
+        role: row.role as "creator" | "member",
+        joined_at: row.joined_at as string,
+        profile: rawProfile
+          ? {
+              id: rawProfile.id as string,
+              full_name: rawProfile.full_name as string,
+              completed_count: Number(rawProfile.completed_count ?? 0),
+              rating_sum: Number(rawProfile.rating_sum ?? 0),
+              rating_count: Number(rawProfile.rating_count ?? 0),
+              phone: null as string | null,
+              avatar_url: (rawProfile.avatar_url as string | null) ?? null,
+            }
+          : null,
+      };
+    });
+  } else {
+    const { count: anonMemberCount } = await supabase
+      .from("group_members")
+      .select("user_id", { count: "exact", head: true })
+      .eq("group_id", id);
+
+    const total = Math.max(0, Math.min(group.max_members, anonMemberCount ?? 0));
+    members = Array.from({ length: total }, (_, idx) => ({
+      group_id: id,
+      user_id: `anon-member-${idx + 1}`,
+      role: idx === 0 ? "creator" : "member",
+      joined_at: "",
+      profile: null,
+    }));
+  }
 
   const isMember = Boolean(
-    user && (memberRows ?? []).some((row) => row.user_id === user.id)
+    user && members.some((row) => row.user_id === user.id)
   );
-
-  const members: GroupMemberWithProfile[] = (memberRows ?? []).map((row) => {
-    const profileField = "profile" in row ? row.profile : null;
-    const rawProfile = Array.isArray(profileField)
-      ? (profileField[0] ?? null)
-      : (profileField ?? null);
-    return {
-      group_id: row.group_id as string,
-      user_id: row.user_id as string,
-      role: row.role as "creator" | "member",
-      joined_at: row.joined_at as string,
-      profile: rawProfile
-        ? {
-            id: rawProfile.id as string,
-            full_name: rawProfile.full_name as string,
-            completed_count: Number(rawProfile.completed_count ?? 0),
-            rating_sum: Number(rawProfile.rating_sum ?? 0),
-            rating_count: Number(rawProfile.rating_count ?? 0),
-            phone: null as string | null,
-            avatar_url: (rawProfile.avatar_url as string | null) ?? null,
-          }
-        : null,
-    };
-  });
 
   const currentMember = user
     ? members.find((m) => m.user_id === user.id)
@@ -332,7 +343,7 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
       </Link>
 
       <GroupDetailClient
-        group={group}
+        group={isMember ? group : { ...group, invite_code: null }}
         members={members}
         initialComments={initialComments}
         pendingRequests={pendingRequests}

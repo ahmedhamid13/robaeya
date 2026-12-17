@@ -106,7 +106,6 @@ const getCachedSupabaseCommunityData = unstable_cache(
     ]);
 
     if (upcomingRes.error) throw upcomingRes.error;
-    if (completedCountRes.error) throw completedCountRes.error;
 
     const openUpcomingAll: PublicGroupPreview[] = (upcomingRes.data ?? [])
       .map((g) => ({
@@ -123,9 +122,11 @@ const getCachedSupabaseCommunityData = unstable_cache(
     const upcomingGroups = openUpcomingAll.slice(0, 3);
     const activeOpenGroupsCount = openUpcomingAll.length;
     const completedGroupsCount =
-      typeof completedCountRes.data === "number"
+      !completedCountRes.error && typeof completedCountRes.data === "number"
         ? completedCountRes.data
-        : Number(completedCountRes.data ?? 0) || 0;
+        : !completedCountRes.error
+          ? Number(completedCountRes.data ?? 0) || 0
+          : 0;
 
     return {
       activeOpenGroupsCount,

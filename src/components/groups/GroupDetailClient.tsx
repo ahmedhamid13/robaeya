@@ -1280,7 +1280,7 @@ export function GroupDetailClient({
                   type="button"
                   disabled={!isActive}
                   onClick={() => toggleDeed(idx)}
-                  className={`flex min-h-[46px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-right text-xs font-semibold transition active:scale-[0.98] disabled:cursor-default disabled:opacity-80 ${
+                  className={`flex min-h-[46px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-right text-xs font-semibold transition active:scale-[0.98] focus-visible:outline-amber-300 disabled:cursor-default disabled:opacity-80 ${
                     done
                       ? "bg-emerald-800/90 text-white ring-1 ring-amber-400/60"
                       : "bg-white/10 text-emerald-50 hover:bg-white/15"
@@ -1289,7 +1289,7 @@ export function GroupDetailClient({
                   <span
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold transition ${
                       done
-                        ? "bg-amber-400 text-emerald-950"
+                        ? "bg-amber-400 text-[#022c22]"
                         : "bg-white/20 text-white"
                     }`}
                   >
@@ -1309,13 +1309,13 @@ export function GroupDetailClient({
             </div>
           )}
 
-          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3.5">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-3.5">
             <span className="text-[11px] text-emerald-200/80">
               تحتاج تذكيراً بالسنن أو الأدعية؟
             </span>
             <Link
               href="/sunnah"
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-white/20"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-amber-300 transition hover:bg-white/20 focus-visible:outline-amber-300"
             >
               <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
               <span>سنن الأعمال الأربعة</span>
