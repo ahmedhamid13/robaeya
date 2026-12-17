@@ -54,6 +54,15 @@ export function LoginForm({ nextPath, initialError }: LoginFormProps) {
     if (!ensurePoliciesAccepted()) return;
     setGoogleLoading(true);
     try {
+      if (IS_LOCAL_MODE) {
+        window.location.assign(
+          `${window.location.origin}/api/local/auth/google?next=${encodeURIComponent(
+            nextPath
+          )}`
+        );
+        return;
+      }
+
       const supabase = createClient();
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
         nextPath
