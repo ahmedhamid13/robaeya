@@ -63,10 +63,10 @@ function DuaBox({
   source: string;
 }) {
   return (
-    <div className="rounded-2xl border border-amber-200/90 bg-amber-50/80 p-4">
+    <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-extrabold text-amber-900">{title}</p>
-        <CopyDuaButton text={dua} />
+        <CopyDuaButton text={dua} ariaLabel={`نسخ ${title}`} />
       </div>
       <p className="mt-2 text-sm font-bold leading-8 text-emerald-950 sm:text-base">
         «{dua}»
@@ -112,7 +112,7 @@ export default function SunnahGuidePage() {
         </p>
 
         {/* Core Hadith */}
-        <div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 sm:p-5">
+        <div className="mt-5 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-4 sm:p-5">
           <p className="text-xs font-bold text-emerald-800">
             قال رسول الله ﷺ:
           </p>

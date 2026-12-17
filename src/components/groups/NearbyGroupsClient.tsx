@@ -165,15 +165,36 @@ export function NearbyGroupsClient({
       (pos) => {
         if (!mountedRef.current) return;
         const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        try {
+          window.sessionStorage.setItem(
+            "robaeya_last_coords",
+            JSON.stringify(next)
+          );
+        } catch {
+          // Ignore storage errors
+        }
         setLoading(true);
         setCoords(next);
         setLocationLabel("حسب موقعك الحالي");
       },
       () => {
         if (!mountedRef.current) return;
-        setCoords(DEFAULT_COORDS);
+        try {
+          window.sessionStorage.removeItem("robaeya_last_coords");
+        } catch {
+          // Ignore storage errors
+        }
+        setCoords((prev) => {
+          if (
+            prev.lat === DEFAULT_COORDS.lat &&
+            prev.lng === DEFAULT_COORDS.lng
+          ) {
+            setLoading(false);
+            return prev;
+          }
+          return DEFAULT_COORDS;
+        });
         setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
-        setLoading(false);
       },
       { timeout: 7000, maximumAge: 60000 }
     );
@@ -252,10 +273,20 @@ export function NearbyGroupsClient({
         setLocationLabel("حسب موقعك الحالي");
         setCoordsReady(true);
       },
-      () => {
+      (err) => {
         if (!mountedRef.current) return;
         if (fallbackTimer) clearTimeout(fallbackTimer);
-        setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
+        if (err.code === err.PERMISSION_DENIED) {
+          try {
+            window.sessionStorage.removeItem(COORDS_CACHE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+          setCoords(DEFAULT_COORDS);
+          setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
+        } else if (!usedCache) {
+          setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
+        }
         setCoordsReady(true);
       },
       { timeout: 7000, maximumAge: 60000 }
