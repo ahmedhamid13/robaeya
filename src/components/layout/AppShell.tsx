@@ -158,6 +158,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               عن رُبَاعِيَّة
             </Link>
             <Link
+              href="/sunnah"
+              className="inline-flex min-h-[44px] items-center font-semibold transition hover:text-emerald-800"
+            >
+              سنن الأعمال الأربعة
+            </Link>
+            <Link
               href="/privacy"
               className="inline-flex min-h-[44px] items-center font-semibold transition hover:text-emerald-800"
             >
