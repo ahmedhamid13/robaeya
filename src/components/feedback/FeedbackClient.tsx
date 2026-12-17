@@ -88,6 +88,7 @@ const STATUS_BADGE: Record<
 function formatDateTimeAr(iso: string): string {
   try {
     return new Intl.DateTimeFormat("ar-EG", {
+      timeZone: "Africa/Cairo",
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -392,7 +393,10 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
                         {statusBadge.label}
                       </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-stone-500">
+                    <span
+                      suppressHydrationWarning
+                      className="inline-flex items-center gap-1 text-[11px] text-stone-500"
+                    >
                       <Clock aria-hidden="true" className="h-3 w-3" />
                       <span>{formatDateTimeAr(item.created_at)}</span>
                     </span>

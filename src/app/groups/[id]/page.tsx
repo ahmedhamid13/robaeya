@@ -125,31 +125,36 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
       data: { user },
     },
     group,
-    { data: memberRows },
-  ] = await Promise.all([
-    supabase.auth.getUser(),
-    getSupabaseGroupById(id),
-    supabase
-      .from("group_members")
-      .select(
-        "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, avatar_url)"
-      )
-      .eq("group_id", id)
-      .order("joined_at", { ascending: true }),
-  ]);
+  ] = await Promise.all([supabase.auth.getUser(), getSupabaseGroupById(id)]);
 
   if (!group) {
     notFound();
   }
+
+  // Only embed `profiles` for authenticated users (anon has no SELECT on public.profiles)
+  const { data: memberRows } = user
+    ? await supabase
+        .from("group_members")
+        .select(
+          "group_id, user_id, role, joined_at, profile:profiles(id, full_name, completed_count, rating_sum, rating_count, avatar_url)"
+        )
+        .eq("group_id", id)
+        .order("joined_at", { ascending: true })
+    : await supabase
+        .from("group_members")
+        .select("group_id, user_id, role, joined_at")
+        .eq("group_id", id)
+        .order("joined_at", { ascending: true });
 
   const isMember = Boolean(
     user && (memberRows ?? []).some((row) => row.user_id === user.id)
   );
 
   const members: GroupMemberWithProfile[] = (memberRows ?? []).map((row) => {
-    const rawProfile = Array.isArray(row.profile)
-      ? (row.profile[0] ?? null)
-      : (row.profile ?? null);
+    const profileField = "profile" in row ? row.profile : null;
+    const rawProfile = Array.isArray(profileField)
+      ? (profileField[0] ?? null)
+      : (profileField ?? null);
     return {
       group_id: row.group_id as string,
       user_id: row.user_id as string,

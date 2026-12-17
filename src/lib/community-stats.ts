@@ -102,11 +102,7 @@ const getCachedSupabaseCommunityData = unstable_cache(
         .gte("event_date", todayIso)
         .order("event_date", { ascending: true })
         .limit(20),
-      supabase
-        .from("groups")
-        .select("id", { head: true, count: "exact" })
-        .eq("visibility", "public")
-        .eq("status", "completed"),
+      supabase.rpc("get_public_completed_groups_count"),
     ]);
 
     if (upcomingRes.error) throw upcomingRes.error;
@@ -127,7 +123,9 @@ const getCachedSupabaseCommunityData = unstable_cache(
     const upcomingGroups = openUpcomingAll.slice(0, 3);
     const activeOpenGroupsCount = openUpcomingAll.length;
     const completedGroupsCount =
-      typeof completedCountRes.count === "number" ? completedCountRes.count : 0;
+      typeof completedCountRes.data === "number"
+        ? completedCountRes.data
+        : Number(completedCountRes.data ?? 0) || 0;
 
     return {
       activeOpenGroupsCount,

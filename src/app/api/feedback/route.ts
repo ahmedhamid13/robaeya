@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getLocalSessionUser } from "@/lib/local-session";
 import { localGetMyFeedback, localSubmitFeedback } from "@/lib/local-store";
+import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 import type { FeedbackCategory, UserFeedbackItem } from "@/types/database";
 
@@ -200,10 +201,23 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    // CSRF defense-in-depth: enforce same-origin & JSON Content-Type
+    // CSRF defense-in-depth: enforce same-origin (proxy-aware on Vercel) & JSON Content-Type
     const origin = request.headers.get("origin");
-    if (origin && origin !== new URL(request.url).origin) {
-      return NextResponse.json({ error: "طلب غير مصرح به." }, { status: 403 });
+    if (origin) {
+      const siteUrl = getSiteUrl();
+      const allowedOrigins = new Set<string>([
+        new URL(request.url).origin,
+        siteUrl,
+      ]);
+      const forwardedHost = request.headers.get("x-forwarded-host");
+      if (forwardedHost && forwardedHost === new URL(siteUrl).host) {
+        const forwardedProto =
+          request.headers.get("x-forwarded-proto") ?? "https";
+        allowedOrigins.add(`${forwardedProto}://${forwardedHost}`);
+      }
+      if (!allowedOrigins.has(origin)) {
+        return NextResponse.json({ error: "طلب غير مصرح به." }, { status: 403 });
+      }
     }
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().includes("application/json")) {
