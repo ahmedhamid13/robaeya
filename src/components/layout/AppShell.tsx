@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TopNav } from "./TopNav";
 import { BottomNav } from "./BottomNav";
+import { NavigationProgress } from "./NavigationProgress";
 import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -126,11 +127,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [hideChrome]);
 
   if (hideChrome) {
-    return <main className="min-h-dvh">{children}</main>;
+    return (
+      <>
+        <NavigationProgress />
+        <main key={pathname} className="robaeya-page-enter min-h-dvh">
+          {children}
+        </main>
+      </>
+    );
   }
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip bg-[#faf8f5]">
+      <NavigationProgress />
       <InstallBanner />
       <TopNav unreadCount={unreadCount} isAuthenticated={isAuthenticated} />
 
@@ -145,7 +154,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main key={pathname} className="robaeya-page-enter flex-1">
+        {children}
+      </main>
 
       <footer className="border-t border-stone-200/80 bg-[#faf8f5] px-4 pt-6 pb-24 text-center text-xs text-stone-500 md:py-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 sm:flex-row">
