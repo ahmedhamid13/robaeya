@@ -29,9 +29,7 @@ export default async function NotificationsPage() {
     if (!user) redirect("/login?next=/notifications");
     userId = user.id;
 
-    // Trigger user-scoped time-based lifecycle sync (48h closing reminders & auto-cancellations)
-    await supabase.rpc("sync_my_group_time_lifecycle");
-
+    // Group lifecycle reminders & 48h auto-cancellations run via hourly pg_cron
     const { data } = await supabase
       .from("notifications")
       .select("id, user_id, group_id, title, body, is_read, created_at")

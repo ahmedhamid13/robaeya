@@ -57,7 +57,8 @@ export default async function MyGroupPage() {
         )
         .eq("user_id", user.id)
         .eq("status", "pending")
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(30),
     ]);
     activeGroups = ((data as ActiveGroupSummary[] | null) ?? []).map((g) => ({
       ...g,

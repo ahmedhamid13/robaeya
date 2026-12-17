@@ -53,10 +53,10 @@ export function NearbyGroupsClient({
 }: NearbyGroupsClientProps) {
   const router = useRouter();
   const mountedRef = useRef(true);
-  // Start immediately with DEFAULT_COORDS so groups load instantly (no 7s geolocation blank skeleton)
   const [coords, setCoords] = useState<{ lat: number; lng: number }>(
     DEFAULT_COORDS
   );
+  const [coordsReady, setCoordsReady] = useState(false);
   const [locationLabel, setLocationLabel] = useState<string>(
     `${DEFAULT_CITY_LABEL} (جاري تحديد موقعك...)`
   );
@@ -181,10 +181,38 @@ export function NearbyGroupsClient({
 
   useEffect(() => {
     mountedRef.current = true;
+    const COORDS_CACHE_KEY = "robaeya_last_coords";
+    let usedCache = false;
+    try {
+      const raw = window.sessionStorage.getItem(COORDS_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { lat?: number; lng?: number };
+        if (
+          typeof parsed.lat === "number" &&
+          typeof parsed.lng === "number" &&
+          Number.isFinite(parsed.lat) &&
+          Number.isFinite(parsed.lng)
+        ) {
+          usedCache = true;
+          const cachedLat = parsed.lat;
+          const cachedLng = parsed.lng;
+          setTimeout(() => {
+            if (!mountedRef.current) return;
+            setCoords({ lat: cachedLat, lng: cachedLng });
+            setLocationLabel("حسب موقعك الحالي");
+            setCoordsReady(true);
+          }, 0);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     if (!("geolocation" in navigator)) {
       const timer = setTimeout(() => {
         if (mountedRef.current) {
           setLocationLabel(`${DEFAULT_CITY_LABEL} (الموقع الافتراضي)`);
+          setCoordsReady(true);
         }
       }, 0);
       return () => {
@@ -193,24 +221,53 @@ export function NearbyGroupsClient({
       };
     }
 
+    // Wait briefly (450ms) for fast GPS resolution before querying with DEFAULT_COORDS
+    // so we avoid firing a wasted PostGIS spatial query that gets immediately aborted.
+    const fallbackTimer = usedCache
+      ? null
+      : setTimeout(() => {
+          if (mountedRef.current) setCoordsReady(true);
+        }, 450);
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (!mountedRef.current) return;
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        const nextLat = pos.coords.latitude;
+        const nextLng = pos.coords.longitude;
+        try {
+          window.sessionStorage.setItem(
+            COORDS_CACHE_KEY,
+            JSON.stringify({ lat: nextLat, lng: nextLng })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+        setCoords((prev) =>
+          Math.abs(prev.lat - nextLat) > 0.001 ||
+          Math.abs(prev.lng - nextLng) > 0.001
+            ? { lat: nextLat, lng: nextLng }
+            : prev
+        );
         setLocationLabel("حسب موقعك الحالي");
+        setCoordsReady(true);
       },
       () => {
         if (!mountedRef.current) return;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
         setLocationLabel(`${DEFAULT_CITY_LABEL} (لم يتم السماح بالموقع)`);
+        setCoordsReady(true);
       },
       { timeout: 7000, maximumAge: 60000 }
     );
     return () => {
       mountedRef.current = false;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
     };
   }, []);
 
   useEffect(() => {
+    if (!coordsReady) return;
     let cancelled = false;
     const controller = new AbortController();
 
@@ -237,14 +294,13 @@ export function NearbyGroupsClient({
         }
 
         const supabase = createClient();
-        const { data, error: rpcError } = await supabase.rpc(
-          "get_nearby_groups",
-          {
+        const { data, error: rpcError } = await supabase
+          .rpc("get_nearby_groups", {
             p_lat: coords.lat,
             p_lng: coords.lng,
             p_radius_km: radiusKm,
-          }
-        );
+          })
+          .abortSignal(controller.signal);
 
         if (cancelled) return;
         if (rpcError) {
@@ -270,7 +326,7 @@ export function NearbyGroupsClient({
       cancelled = true;
       controller.abort();
     };
-  }, [coords, radiusKm]);
+  }, [coords, coordsReady, radiusKm]);
 
   const handleRequestJoinByCode = (e: React.FormEvent) => {
     e.preventDefault();

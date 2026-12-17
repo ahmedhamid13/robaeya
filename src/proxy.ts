@@ -36,6 +36,10 @@ export async function proxy(request: NextRequest) {
     pathname === "/llms.txt" ||
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||
+    pathname === "/about" ||
+    pathname === "/sunnah" ||
+    pathname === "/privacy" ||
+    pathname === "/offline" ||
     pathname === "/api/cron/cleanup" ||
     pathname === "/api/mosques" ||
     pathname === "/api/feedback"

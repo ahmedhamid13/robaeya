@@ -179,14 +179,18 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
   const mySubmittedRatings: GroupMySubmittedRating[] = [];
   const receivedRatings: GroupReceivedRating[] = [];
   let userActiveGroups: { id: string; event_date: string }[] = [];
-  let currentUserName = currentMember?.profile?.full_name ?? "مستخدم رباعية";
+  const currentUserName = currentMember?.profile?.full_name ?? "مستخدم رباعية";
   const isCreator = Boolean(user && group.creator_id === user.id);
 
   if (user) {
+    const isActivePublicApproval =
+      group.status === "active" &&
+      group.visibility === "public" &&
+      group.join_mode === "approval";
+
     const [
       commentsRes,
       activeRes,
-      profileRes,
       creatorReqRes,
       myReqRes,
       ratingsRes,
@@ -200,16 +204,12 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
             )
             .eq("group_id", id)
             .order("created_at", { ascending: true })
+            .limit(100)
         : Promise.resolve({ data: null }),
-      supabase.rpc("get_my_active_groups"),
-      isMember
-        ? Promise.resolve({ data: null })
-        : supabase
-            .from("profiles")
-            .select("full_name")
-            .eq("id", user.id)
-            .maybeSingle(),
-      isCreator
+      !isMember && group.status === "active"
+        ? supabase.rpc("get_my_active_groups")
+        : Promise.resolve({ data: null }),
+      isCreator && isActivePublicApproval
         ? supabase
             .from("group_join_requests")
             .select(
@@ -218,8 +218,9 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
             .eq("group_id", id)
             .eq("status", "pending")
             .order("created_at", { ascending: true })
+            .limit(30)
         : Promise.resolve({ data: null }),
-      !isMember
+      !isMember && isActivePublicApproval
         ? supabase
             .from("group_join_requests")
             .select("status")
@@ -229,10 +230,10 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
             .limit(1)
             .maybeSingle()
         : Promise.resolve({ data: null }),
-      isMember && group.visibility !== "solo"
+      isMember && group.status === "completed" && group.visibility !== "solo"
         ? supabase.rpc("get_group_my_ratings", { p_group_id: id })
         : Promise.resolve({ data: null }),
-      isMember
+      isMember && group.visibility !== "solo" && members.length > 1
         ? supabase.rpc("get_group_member_phones", { p_group_id: id })
         : Promise.resolve({ data: null }),
     ]);
@@ -313,10 +314,6 @@ export default async function GroupDetailPage({ params }: GroupPageProps) {
     userActiveGroups = (
       (activeRes.data as ActiveGroupSummary[] | null) ?? []
     ).map((g) => ({ id: g.id, event_date: g.event_date }));
-
-    if (profileRes.data?.full_name) {
-      currentUserName = profileRes.data.full_name;
-    }
   }
 
   return (

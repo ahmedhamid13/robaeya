@@ -98,6 +98,15 @@ function getUtmSource(): string | null {
   }
 }
 
+const BOT_UA_PATTERN =
+  /bot|crawler|spider|crawling|headless|lighthouse|pingdom|uptimerobot|facebookexternalhit|whatsapp|slurp/i;
+
+function isLikelyBot(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (navigator.webdriver) return true;
+  return BOT_UA_PATTERN.test(navigator.userAgent || "");
+}
+
 /**
  * Lightweight, non-blocking event tracker (never throws or blocks UX).
  * Stores anonymous usage metrics in Supabase (owner-only readable) or local dev store.
@@ -107,7 +116,7 @@ export function trackEvent(
   meta: Record<string, string | number | boolean | null> = {},
   overridePath?: string
 ): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isLikelyBot()) return;
 
   const payload = {
     p_event_name: eventName,

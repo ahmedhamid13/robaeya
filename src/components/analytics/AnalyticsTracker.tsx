@@ -7,13 +7,13 @@ import { trackEvent } from "@/lib/analytics";
 const OPEN_LOGGED_KEY = "robaeya_open_logged";
 
 /**
- * Tracks a single `app_open` per browser session (captures referrer/UTM/PWA/device)
- * plus deduplicated `page_view` events on route navigation.
+ * Tracks a single `app_open` per browser session (captures landing path, referrer, UTM, PWA, device).
+ * Individual page views are already tracked for free by `@vercel/analytics`,
+ * keeping Supabase PostgreSQL write IOPS & WAL minimal on the Free Tier.
  */
 export function AnalyticsTracker() {
   const pathname = usePathname();
   const openCheckedRef = useRef(false);
-  const lastTrackedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (openCheckedRef.current) return;
@@ -26,12 +26,6 @@ export function AnalyticsTracker() {
     } catch {
       trackEvent("app_open", {}, pathname);
     }
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!pathname || lastTrackedPathRef.current === pathname) return;
-    lastTrackedPathRef.current = pathname;
-    trackEvent("page_view", {}, pathname);
   }, [pathname]);
 
   return null;

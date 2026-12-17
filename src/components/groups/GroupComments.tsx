@@ -60,7 +60,8 @@ export function GroupComments({
           "id, group_id, user_id, body, created_at, profile:profiles(id, full_name, avatar_url)"
         )
         .eq("group_id", groupId)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true })
+        .limit(100);
 
       if (fetchError) {
         setError("تعذر تحديث التعليقات.");

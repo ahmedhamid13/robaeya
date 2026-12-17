@@ -15,12 +15,11 @@ import {
 } from "lucide-react";
 import { RobaeyaLogo } from "@/components/brand/RobaeyaLogo";
 import { getHomepageCommunityData } from "@/lib/community-stats";
-import { IS_LOCAL_MODE } from "@/lib/data-mode";
 import { getUpcomingFastingDays } from "@/lib/fasting-days";
 import { formatArabicShortDate, formatPrayerTime } from "@/lib/format";
-import { getLocalSessionUser } from "@/lib/local-session";
 import { getSiteUrl } from "@/lib/site-url";
-import { createClient } from "@/lib/supabase/server";
+
+export const revalidate = 60;
 
 function formatOpenGroupsCount(count: number): string {
   if (count === 1) return "مجموعة مفتوحة الآن";
@@ -83,21 +82,8 @@ const FOUR_DEEDS = [
 ];
 
 export default async function HomePage() {
-  let isLoggedIn = false;
-  const communityPromise = getHomepageCommunityData();
-
-  if (IS_LOCAL_MODE) {
-    isLoggedIn = Boolean(await getLocalSessionUser());
-  } else {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    isLoggedIn = Boolean(user);
-  }
-
   const { activeOpenGroupsCount, completedGroupsCount, upcomingGroups } =
-    await communityPromise;
+    await getHomepageCommunityData();
   const fastingDays = getUpcomingFastingDays(4);
   const showImpactBar = activeOpenGroupsCount > 0 || completedGroupsCount > 0;
 
@@ -181,11 +167,11 @@ export default async function HomePage() {
               <span>ابحث عن أقرب مجموعة</span>
             </Link>
             <Link
-              href={isLoggedIn ? "/groups/new" : "/login?next=/groups/new"}
+              href="/groups/new"
               className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-emerald-800/20 bg-white px-7 py-3.5 text-sm font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-50"
             >
               <PlusCircle className="h-5 w-5 text-amber-600" />
-              <span>{isLoggedIn ? "إنشاء مجموعة جديدة" : "سجّل الدخول وابدأ"}</span>
+              <span>إنشاء مجموعة جديدة</span>
             </Link>
           </div>
 
@@ -230,10 +216,7 @@ export default async function HomePage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {fastingDays.map((day) => {
-              const targetPath = `/groups/new?date=${day.isoDate}`;
-              const href = isLoggedIn
-                ? targetPath
-                : `/login?next=${encodeURIComponent(targetPath)}`;
+              const href = `/groups/new?date=${day.isoDate}`;
               const isWhiteDay =
                 day.kind === "white-day" || day.kind === "both";
 
