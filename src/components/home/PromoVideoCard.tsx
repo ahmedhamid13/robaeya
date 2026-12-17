@@ -1,95 +1,149 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Download, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Pause, Play, Sparkles } from "lucide-react";
 
 /**
- * Lightweight click-to-play 30-second promo video card.
- * Uses `preload="none"` + 56 KB poster image so zero video bandwidth/RAM
- * is consumed until the visitor explicitly taps Play.
+ * Seamless emerald showcase section featuring the 30-second animated promo video.
+ * Autoplays muted in a loop when visible (IntersectionObserver), with clean responsive
+ * layout across mobile (360px), tablet (768px), and desktop (1280px+).
  */
 export function PromoVideoCard() {
+  const sectionRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [started, setStarted] = useState(false);
+  const userPausedRef = useRef(false);
+  const [isPlaying, setIsPlaying] = useState(true);
 
-  const handlePlayClick = () => {
-    setStarted(true);
-    const el = videoRef.current;
-    if (el) {
-      void el.play().catch(() => {});
+  useEffect(() => {
+    const video = videoRef.current;
+    const section = sectionRef.current;
+    if (!video || !section) return;
+
+    const tryPlay = () => {
+      if (userPausedRef.current) return;
+      void video
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+    };
+
+    tryPlay();
+
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (entry.isIntersecting) {
+          tryPlay();
+        } else if (!video.paused) {
+          video.pause();
+          setIsPlaying(false);
+        }
+      },
+      { threshold: 0.25 }
+    );
+
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      userPausedRef.current = false;
+      void video
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {});
+    } else {
+      userPausedRef.current = true;
+      video.pause();
+      setIsPlaying(false);
     }
   };
 
   return (
     <section
+      ref={sectionRef}
       aria-label="فيديو تعريفي بتطبيق رُبَاعِيَّة"
-      className="mx-auto max-w-4xl px-4 pb-8 sm:px-6"
+      className="mx-auto max-w-5xl px-4 py-6 sm:px-6 md:py-10"
     >
-      <div className="overflow-hidden rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-7">
-        <div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-12">
+      <div className="relative overflow-hidden rounded-3xl border border-emerald-800/40 bg-gradient-to-bl from-[#064e3b] via-[#043629] to-[#022119] p-6 text-[#faf8f5] shadow-md sm:p-8 md:p-10">
+        {/* Subtle golden glow accent */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-amber-400/15 blur-3xl"
+        />
+
+        <div className="relative grid grid-cols-1 items-center gap-8 md:grid-cols-12 md:gap-10">
           {/* Copy & Actions */}
-          <div className="space-y-3 text-center sm:col-span-7 sm:text-right">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50/80 px-3 py-1 text-xs font-bold text-amber-900">
-              <span>٣٠ ثانية فقط</span>
+          <div className="space-y-4 text-center md:col-span-7 md:text-right">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-400/15 px-3.5 py-1 text-xs font-bold text-[#fde68a]">
+              <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>رُبَاعِيَّة في ٣٠ ثانية</span>
             </span>
-            <h2 className="text-xl font-extrabold text-emerald-950 sm:text-2xl">
-              تعرّف على فكرة رُبَاعِيَّة سريعاً
+
+            <h2 className="text-2xl font-extrabold leading-snug text-white sm:text-3xl">
+              تعرّف على فكرة التطبيق في نصف دقيقة
             </h2>
-            <p className="text-sm leading-7 text-stone-600">
-              مقطع قصير يوضح كيف تجمع الأعمال الأربعة في يوم واحد مع مجموعة
-              صغيرة قريبة منك — ويمكنك تحميله ومشاركته مع أصحابك بنية الدلالة
-              على الخير.
+
+            <p className="mx-auto max-w-lg text-sm leading-7 text-[#d1fae5]/90 md:mx-0 sm:text-base">
+              شاهد كيف تجمع الأعمال الأربعة في يوم واحد مع مجموعة صغيرة قريبة
+              منك، ويمكنك تحميل المقطع ومشاركته مع أصحابك بنية الدلالة على
+              الخير.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 sm:justify-start">
-              {!started && (
-                <button
-                  type="button"
-                  onClick={handlePlayClick}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-900"
-                >
-                  <Play aria-hidden="true" className="h-4 w-4 fill-current" />
-                  <span>تشغيل المقطع</span>
-                </button>
-              )}
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2 md:justify-start">
               <a
                 href="/video/robaeya-promo.mp4"
                 download="robaeya-promo-30s.mp4"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-4 py-2 text-xs font-bold text-emerald-900 transition hover:border-emerald-300 hover:bg-emerald-50/70"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-[#022c22] shadow-sm transition hover:bg-amber-300 sm:text-sm"
               >
-                <Download aria-hidden="true" className="h-4 w-4 text-emerald-700" />
+                <Download aria-hidden="true" className="h-4 w-4" />
                 <span>تحميل المقطع للمشاركة</span>
               </a>
+
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isPlaying ? "إيقاف المقطع مؤقتاً" : "تشغيل المقطع"}
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20 sm:text-sm"
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause aria-hidden="true" className="h-4 w-4" />
+                    <span>إيقاف مؤقت</span>
+                  </>
+                ) : (
+                  <>
+                    <Play aria-hidden="true" className="h-4 w-4 fill-current" />
+                    <span>تشغيل</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
 
-          {/* Sleek 9:16 Phone-Framed Video Player */}
-          <div className="flex justify-center sm:col-span-5">
-            <div className="relative w-full max-w-[240px] overflow-hidden rounded-[28px] border-4 border-emerald-900/20 bg-[#022119] shadow-md sm:max-w-[260px]">
+          {/* Autoplaying Sleek 9:16 Phone Showcase */}
+          <div className="flex justify-center md:col-span-5">
+            <div className="relative w-[240px] overflow-hidden rounded-[32px] border-[6px] border-[#11241e] bg-[#022119] shadow-2xl ring-1 ring-amber-400/40 sm:w-[265px] md:w-[275px]">
               <video
                 ref={videoRef}
                 src="/video/robaeya-promo.mp4"
                 poster="/video/robaeya-promo-poster.jpg"
-                preload="none"
+                autoPlay
+                muted
+                loop
                 playsInline
-                controls={started}
-                onPlay={() => setStarted(true)}
-                className="aspect-[9/16] w-full bg-[#022119] object-cover"
+                preload="metadata"
+                onClick={togglePlay}
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
+                className="aspect-[9/16] w-full cursor-pointer bg-[#022119] object-cover"
               />
-              {!started && (
-                <button
-                  type="button"
-                  onClick={handlePlayClick}
-                  aria-label="تشغيل الفيديو التعريفي لتطبيق رُبَاعِيَّة"
-                  className="group absolute inset-0 flex items-center justify-center bg-black/20 transition hover:bg-black/10"
-                >
-                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-400 text-[#022c22] shadow-lg ring-4 ring-amber-400/30 transition group-hover:scale-105">
-                    <Play
-                      aria-hidden="true"
-                      className="h-7 w-7 translate-x-0.5 fill-current"
-                    />
-                  </span>
-                </button>
-              )}
             </div>
           </div>
         </div>
