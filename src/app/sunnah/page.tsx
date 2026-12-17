@@ -172,7 +172,7 @@ export default function SunnahGuidePage() {
             />
             <span>
               <strong className="text-emerald-950">السحور وتأخيره:</strong> ولو
-              بجرعة ماء قبيل الفجر، فالبركة في السحور (متفق عليه).
+              بجرعة ماء قبيل الفجر، فالبركة في السحور.
             </span>
           </li>
           <li className="flex items-start gap-2.5">
@@ -183,7 +183,7 @@ export default function SunnahGuidePage() {
             <span>
               <strong className="text-emerald-950">النيّة:</strong> الأفضل
               تبييتها من الليل لأجر اليوم كاملاً، وتصح في التطوّع قبل الظهر لمن
-              لم يأكل أو يشرب منذ الفجر (رواه مسلم).
+              لم يأكل أو يشرب منذ الفجر.
             </span>
           </li>
           <li className="flex items-start gap-2.5">
@@ -289,7 +289,7 @@ export default function SunnahGuidePage() {
                 الدعاء بعد الدفن فرادى:
               </strong>{" "}
               الوقوف عند القبر للاستغفار للميت وسؤال التثبيت له، ويدعو كل شخص
-              بنفسه (رواه أبو داود).
+              بنفسه.
             </span>
           </li>
         </ul>
@@ -330,7 +330,7 @@ export default function SunnahGuidePage() {
             />
             <span>
               <strong className="text-emerald-950">الإخلاص وصدقة السر:</strong>{" "}
-              إخفاؤها أبعد عن الرياء وأعظم أجراً (متفق عليه).
+              إخفاؤها أبعد عن الرياء وأعظم أجراً.
             </span>
           </li>
           <li className="flex items-start gap-2.5">
