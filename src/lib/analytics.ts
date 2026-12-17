@@ -15,7 +15,8 @@ export type AnalyticsEventName =
   | "share_whatsapp"
   | "share_native"
   | "calendar_download"
-  | "status_card_download";
+  | "status_card_download"
+  | "feedback_submit";
 
 const SESSION_ID_KEY = "robaeya_analytics_sid";
 let fallbackSessionId: string | null = null;

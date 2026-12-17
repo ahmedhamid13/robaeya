@@ -167,3 +167,17 @@ export interface GroupReceivedRating {
   rater_name: string | null;
   created_at: string;
 }
+
+export type FeedbackCategory = "bug" | "feature" | "abuse";
+export type FeedbackStatus = "new" | "reviewed" | "resolved";
+
+export interface UserFeedbackItem {
+  id: string;
+  user_id?: string;
+  category: FeedbackCategory;
+  subject: string;
+  message: string;
+  status: FeedbackStatus;
+  page_path: string | null;
+  created_at: string;
+}

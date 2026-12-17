@@ -16,6 +16,8 @@ import type {
   PrayerTime,
   Profile,
   RobaeyaGroup,
+  FeedbackCategory,
+  UserFeedbackItem,
 } from "@/types/database";
 import {
   formatPrayerTime,
@@ -98,6 +100,7 @@ interface LocalDatabase {
   ratings?: LocalRatingRecord[];
   resetTokens?: LocalResetTokenRecord[];
   analyticsEvents?: LocalAnalyticsEventRecord[];
+  feedback?: (UserFeedbackItem & { user_id: string })[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), ".local-data");
@@ -1718,4 +1721,58 @@ export function localDeleteComment(userId: string, commentId: string) {
   }
   db.comments = db.comments.filter((c) => c.id !== commentId);
   writeDb(db);
+}
+
+export function localGetMyFeedback(userId: string): UserFeedbackItem[] {
+  const db = readDb();
+  return (db.feedback ?? [])
+    .filter((f) => f.user_id === userId)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 20);
+}
+
+export function localSubmitFeedback(
+  userId: string,
+  category: FeedbackCategory,
+  subject: string,
+  message: string,
+  pagePath: string | null = null
+): UserFeedbackItem {
+  const cleanSub = subject.trim();
+  const cleanMsg = message.trim();
+  if (!["bug", "feature", "abuse"].includes(category)) {
+    throw new Error("نوع الرسالة غير صالح.");
+  }
+  if (cleanSub.length < 4 || cleanSub.length > 120) {
+    throw new Error("يجب أن يكون العنوان بين ٤ و١٢٠ حرفاً.");
+  }
+  if (cleanMsg.length < 10 || cleanMsg.length > 1500) {
+    throw new Error("يجب أن تكون التفاصيل بين ١٠ و١٥٠٠ حرف.");
+  }
+
+  const db = readDb();
+  const list = db.feedback ?? [];
+  const sinceMs = Date.now() - 24 * 60 * 60 * 1000;
+  const recentCount = list.filter(
+    (f) => f.user_id === userId && new Date(f.created_at).getTime() >= sinceMs
+  ).length;
+  if (recentCount >= 5) {
+    throw new Error("وصلت للحد الأقصى للرسائل اليوم (٥ رسائل خلال ٢٤ ساعة).");
+  }
+
+  const item: UserFeedbackItem & { user_id: string } = {
+    id: crypto.randomUUID(),
+    user_id: userId,
+    category,
+    subject: cleanSub,
+    message: cleanMsg,
+    status: "new",
+    page_path: pagePath ? pagePath.trim().slice(0, 200) : null,
+    created_at: new Date().toISOString(),
+  };
+
+  list.push(item);
+  db.feedback = list;
+  writeDb(db);
+  return item;
 }

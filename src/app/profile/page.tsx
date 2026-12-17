@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Lock,
   Mail,
+  MessageSquarePlus,
   Sparkles,
   Star,
   Users,
@@ -329,6 +330,28 @@ export default async function ProfilePage() {
             </Link>
           </div>
         )}
+
+        <div className="flex flex-col gap-3 rounded-2xl border border-stone-200/80 bg-stone-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+              <MessageSquarePlus aria-hidden="true" className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-emerald-950">
+                شكوى أو اقتراح تحسين
+              </p>
+              <p className="text-xs text-stone-600">
+                أبلغ عن مشكلة تقنية أو شاركنا فكرة لتطوير التطبيق
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/feedback"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2 text-xs font-bold text-emerald-900 transition hover:border-emerald-300 hover:bg-emerald-50/70"
+          >
+            إرسال رسالة
+          </Link>
+        </div>
 
         <SignOutButton />
 

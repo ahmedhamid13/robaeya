@@ -163,6 +163,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               الخصوصية وإخلاء المسؤولية
             </Link>
+            {isAuthenticated && (
+              <Link
+                href="/feedback"
+                className="font-semibold transition hover:text-emerald-800"
+              >
+                الشكاوى والاقتراحات
+              </Link>
+            )}
           </div>
         </div>
       </footer>

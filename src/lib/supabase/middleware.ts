@@ -8,6 +8,7 @@ const PROTECTED_PREFIXES = [
   "/profile",
   "/join",
   "/notifications",
+  "/feedback",
 ];
 const LOCAL_SESSION_COOKIE = "robaeya_local_uid";
 
