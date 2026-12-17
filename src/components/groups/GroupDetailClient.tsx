@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Award,
+  BookOpen,
   Calendar,
   CalendarPlus,
   Check,
@@ -1307,6 +1308,19 @@ export function GroupDetailClient({
               تقبّل الله منكم! أتممت أعمال الرباعية الأربعة بحمد الله.
             </div>
           )}
+
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3.5">
+            <span className="text-[11px] text-emerald-200/80">
+              تحتاج تذكيراً بالسنن أو الأدعية؟
+            </span>
+            <Link
+              href="/sunnah"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-white/20"
+            >
+              <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>سنن الأعمال الأربعة</span>
+            </Link>
+          </div>
         </div>
         )}
       </div>
