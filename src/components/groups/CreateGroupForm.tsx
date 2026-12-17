@@ -281,6 +281,22 @@ export function CreateGroupForm({
       </button>
     </div>
 
+    {!isSolo && (
+      <div className="mb-6 flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3.5 text-amber-950">
+        <Sparkles
+          aria-hidden="true"
+          className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+        />
+        <p className="text-xs leading-6 font-semibold sm:text-sm">
+          استحضر نيّة الدلالة على الخير؛ فلعلّ الله يكتب لك أجر من ينضمّ معك —{" "}
+          <span className="font-extrabold text-emerald-950">
+            «مَن دَلَّ على خَيرٍ فلَهُ مِثلُ أَجرِ فاعِلِهِ»
+          </span>{" "}
+          <span className="text-stone-600">(رواه مسلم)</span>.
+        </p>
+      </div>
+    )}
+
     <form
       onSubmit={handleRequestConfirm}
       className="grid grid-cols-1 gap-6 lg:grid-cols-12"
