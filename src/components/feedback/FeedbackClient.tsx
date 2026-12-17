@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertCircle,
   Bug,
@@ -105,32 +105,61 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<
+    "subject" | "message" | "form" | null
+  >(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const subjectRef = useRef<HTMLInputElement | null>(null);
+  const messageRef = useRef<HTMLTextAreaElement | null>(null);
 
   const handleRequestSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || submittingRef.current) return;
     setError(null);
+    setErrorField(null);
     setSuccessMsg(null);
 
     const cleanSub = subject.trim();
     const cleanMsg = message.trim();
     if (cleanSub.length < 4 || cleanSub.length > 120) {
       setError("يرجى كتابة عنوان مختصر بين ٤ و١٢٠ حرفاً.");
+      setErrorField("subject");
+      subjectRef.current?.focus();
       return;
     }
     if (cleanMsg.length < 10 || cleanMsg.length > 1500) {
       setError("يرجى توضيح التفاصيل بين ١٠ و١٥٠٠ حرف.");
+      setErrorField("message");
+      messageRef.current?.focus();
       return;
     }
 
     setConfirmOpen(true);
   };
 
+  const getSafeReferrerPath = (): string => {
+    try {
+      if (typeof document !== "undefined" && document.referrer) {
+        const parsed = new URL(document.referrer);
+        if (parsed.origin === window.location.origin) {
+          return parsed.pathname.slice(0, 200) || "/feedback";
+        }
+      }
+    } catch {
+      // Ignore invalid referrer URL
+    }
+    return "/feedback";
+  };
+
   const handleConfirmSubmit = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
+    setErrorField(null);
     try {
       const res = await fetch("/api/feedback", {
         method: "POST",
@@ -139,10 +168,7 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
           category,
           subject: subject.trim(),
           message: message.trim(),
-          pagePath:
-            typeof document !== "undefined" && document.referrer
-              ? document.referrer.slice(0, 200)
-              : "/feedback",
+          pagePath: getSafeReferrerPath(),
         }),
       });
       const data = (await res.json()) as {
@@ -151,6 +177,7 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
       };
       if (!res.ok || !data.item) {
         setError(data.error ?? "تعذر إرسال الرسالة. يرجى المحاولة مرة أخرى.");
+        setErrorField("form");
         setConfirmOpen(false);
         return;
       }
@@ -163,8 +190,10 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
       trackEvent("feedback_submit", { category });
     } catch {
       setError("تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت.");
+      setErrorField("form");
       setConfirmOpen(false);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -175,6 +204,7 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
   return (
     <div className="space-y-6">
       <form
+        noValidate
         onSubmit={handleRequestSubmit}
         className="space-y-5 rounded-3xl border border-stone-200/90 bg-white p-5 shadow-xs sm:p-6"
       >
@@ -238,12 +268,16 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
             </span>
           </div>
           <input
+            ref={subjectRef}
             id="feedback-subject"
             type="text"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             maxLength={120}
-            required
+            aria-invalid={errorField === "subject"}
+            aria-describedby={
+              errorField === "subject" ? "feedback-error" : undefined
+            }
             placeholder={
               category === "bug"
                 ? "مثال: مشكلة في عرض الخريطة على الموبايل"
@@ -268,22 +302,29 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
             </span>
           </div>
           <textarea
+            ref={messageRef}
             id="feedback-message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             maxLength={1500}
             rows={5}
-            required
+            aria-invalid={errorField === "message"}
+            aria-describedby={
+              errorField === "message"
+                ? "feedback-error feedback-rate-hint"
+                : "feedback-rate-hint"
+            }
             placeholder="اشرح لنا المشكلة أو الفكرة بوضوح حتى نتمكن من مراجعتها والعمل عليها..."
             className="w-full rounded-xl border border-stone-300 bg-white p-3.5 text-sm leading-6 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
           />
-          <p className="mt-1 text-[11px] text-stone-500">
+          <p id="feedback-rate-hint" className="mt-1 text-[11px] text-stone-500">
             الحد الأقصى ٥ رسائل كل ٢٤ ساعة للحفاظ على جودة المراجعة.
           </p>
         </div>
 
         {error && (
           <div
+            id="feedback-error"
             role="alert"
             className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-900"
           >
@@ -356,10 +397,10 @@ export function FeedbackClient({ initialItems }: FeedbackClientProps) {
                       <span>{formatDateTimeAr(item.created_at)}</span>
                     </span>
                   </div>
-                  <h3 className="mt-2.5 text-sm font-extrabold text-emerald-950">
+                  <h3 className="mt-2.5 break-words text-sm font-extrabold text-emerald-950">
                     {item.subject}
                   </h3>
-                  <p className="mt-1 whitespace-pre-wrap text-xs leading-6 text-stone-600">
+                  <p className="mt-1 break-words whitespace-pre-wrap text-xs leading-6 text-stone-600">
                     {item.message}
                   </p>
                 </article>

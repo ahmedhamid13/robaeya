@@ -255,9 +255,23 @@ html.dark .bg-islamic-pattern {
     color: #a7f3d0;
   }
 
+  html.dark .hover\:border-stone-300:hover {
+    border-color: #355045;
+  }
+
   html.dark .hover\:border-emerald-200:hover,
   html.dark .hover\:border-emerald-300:hover {
     border-color: rgba(52, 211, 153, 0.45);
+  }
+
+  html.dark .border-emerald-700,
+  html.dark .focus\:border-emerald-700:focus {
+    border-color: #34d399;
+  }
+
+  html.dark .ring-emerald-700\/15,
+  html.dark .focus\:ring-emerald-700\/15:focus {
+    --tw-ring-color: rgba(52, 211, 153, 0.25);
   }
 
   html.dark .hover\:border-amber-300:hover {
@@ -265,6 +279,7 @@ html.dark .bg-islamic-pattern {
   }
 
   html.dark .hover\:bg-emerald-50:hover,
+  html.dark .hover\:bg-emerald-50\/70:hover,
   html.dark .hover\:bg-emerald-50\/60:hover,
   html.dark .hover\:bg-emerald-100:hover {
     background-color: rgba(16, 185, 129, 0.22);
@@ -287,6 +302,9 @@ html.dark .bg-islamic-pattern {
   html.dark input,
   html.dark textarea,
   html.dark select,
+  html.dark input.bg-white,
+  html.dark textarea.bg-white,
+  html.dark select.bg-white,
   html.dark .focus\:bg-white:focus {
     background-color: #16251f;
     color: #f3f1eb;

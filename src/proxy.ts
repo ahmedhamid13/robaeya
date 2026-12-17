@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||
     pathname === "/api/cron/cleanup" ||
-    pathname === "/api/mosques"
+    pathname === "/api/mosques" ||
+    pathname === "/api/feedback"
   ) {
     return NextResponse.next();
   }

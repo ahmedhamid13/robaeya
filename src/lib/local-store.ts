@@ -628,6 +628,7 @@ export function localDeleteAccount(userId: string): boolean {
       !createdGroupIds.has(r.group_id)
   );
   db.resetTokens = (db.resetTokens ?? []).filter((t) => t.user_id !== userId);
+  db.feedback = (db.feedback ?? []).filter((f) => f.user_id !== userId);
 
   writeDb(db);
   return true;

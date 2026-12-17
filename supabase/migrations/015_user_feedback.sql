@@ -31,9 +31,8 @@ CREATE POLICY "user_feedback_select_own"
   TO authenticated
   USING (auth.uid() = user_id);
 
--- Block all direct client writes; inserts go strictly through rate-limited RPC
-REVOKE INSERT, UPDATE, DELETE ON public.user_feedback FROM anon, authenticated;
-REVOKE SELECT ON public.user_feedback FROM anon;
+-- Block all direct client writes (including TRUNCATE/TRIGGER/REFERENCES); inserts go strictly through rate-limited RPC
+REVOKE ALL ON public.user_feedback FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.user_feedback TO authenticated;
 
 -- Rate-limited RPC for logged-in users to submit feedback
@@ -67,6 +66,9 @@ BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'AUTH_REQUIRED';
   END IF;
+
+  -- Serialize per-user feedback writes to prevent concurrent 5/24h rate-limit bypass
+  PERFORM pg_advisory_xact_lock(hashtext('submit_user_feedback:' || v_uid::text));
 
   IF v_cat NOT IN ('bug', 'feature', 'abuse') THEN
     RAISE EXCEPTION 'INVALID_CATEGORY';
@@ -128,3 +130,89 @@ LEFT JOIN public.profiles p ON p.id = f.user_id
 ORDER BY f.created_at DESC;
 
 REVOKE ALL ON public.feedback_inbox FROM PUBLIC, anon, authenticated;
+
+-- Allow 'feedback_submit' in log_app_event() analytics allowlist
+CREATE OR REPLACE FUNCTION public.log_app_event(
+  p_event_name text,
+  p_path text DEFAULT '/',
+  p_referrer text DEFAULT NULL,
+  p_utm_source text DEFAULT NULL,
+  p_device_type text DEFAULT 'unknown',
+  p_is_pwa boolean DEFAULT false,
+  p_session_id text DEFAULT NULL,
+  p_meta jsonb DEFAULT '{}'::jsonb
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_event text := lower(trim(COALESCE(p_event_name, '')));
+  v_path text := left(trim(COALESCE(p_path, '/')), 200);
+  v_ref text := NULLIF(left(lower(trim(COALESCE(p_referrer, ''))), 120), '');
+  v_utm text := NULLIF(left(lower(trim(COALESCE(p_utm_source, ''))), 80), '');
+  v_device text := lower(trim(COALESCE(p_device_type, 'unknown')));
+  v_session text := NULLIF(left(trim(COALESCE(p_session_id, '')), 64), '');
+  v_meta jsonb := CASE
+    WHEN p_meta IS NOT NULL AND jsonb_typeof(p_meta) = 'object' AND octet_length(p_meta::text) <= 512
+      THEN p_meta
+    ELSE '{}'::jsonb
+  END;
+  v_recent_session_count integer := 0;
+  v_recent_global_count integer := 0;
+BEGIN
+  IF v_event NOT IN (
+    'app_open',
+    'page_view',
+    'auth_signup',
+    'auth_login',
+    'group_create',
+    'group_join',
+    'group_join_request',
+    'group_complete',
+    'share_whatsapp',
+    'share_native',
+    'calendar_download',
+    'status_card_download',
+    'feedback_submit'
+  ) THEN
+    RETURN;
+  END IF;
+
+  IF v_device NOT IN ('mobile', 'tablet', 'desktop', 'unknown') THEN
+    v_device := 'unknown';
+  END IF;
+
+  IF v_path = '' THEN
+    v_path := '/';
+  END IF;
+
+  IF v_session IS NOT NULL THEN
+    SELECT COUNT(*) INTO v_recent_session_count
+    FROM public.app_analytics_events
+    WHERE session_id = v_session
+      AND created_at >= now() - INTERVAL '1 minute';
+    IF v_recent_session_count >= 60 THEN
+      RETURN;
+    END IF;
+  END IF;
+
+  SELECT COUNT(*) INTO v_recent_global_count
+  FROM public.app_analytics_events
+  WHERE created_at >= now() - INTERVAL '1 minute';
+  IF v_recent_global_count >= 1000 THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public.app_analytics_events (
+    event_name, path, referrer, utm_source, device_type, is_pwa, session_id, user_id, meta
+  )
+  VALUES (
+    v_event, v_path, v_ref, v_utm, v_device, COALESCE(p_is_pwa, false), v_session, auth.uid(), v_meta
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.log_app_event(text, text, text, text, text, boolean, text, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.log_app_event(text, text, text, text, text, boolean, text, jsonb) TO anon, authenticated;

@@ -150,23 +150,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-stone-200/80 bg-[#faf8f5] px-4 pt-6 pb-24 text-center text-xs text-stone-500 md:py-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 sm:flex-row">
           <p>© ٢٠٢٦ رُبَاعِيَّة — جميع الحقوق محفوظة</p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
             <Link
               href="/about"
-              className="font-semibold transition hover:text-emerald-800"
+              className="inline-flex min-h-[44px] items-center font-semibold transition hover:text-emerald-800"
             >
               عن رُبَاعِيَّة
             </Link>
             <Link
               href="/privacy"
-              className="font-semibold transition hover:text-emerald-800"
+              className="inline-flex min-h-[44px] items-center font-semibold transition hover:text-emerald-800"
             >
               الخصوصية وإخلاء المسؤولية
             </Link>
             {isAuthenticated && (
               <Link
                 href="/feedback"
-                className="font-semibold transition hover:text-emerald-800"
+                className="inline-flex min-h-[44px] items-center font-semibold transition hover:text-emerald-800"
               >
                 الشكاوى والاقتراحات
               </Link>
